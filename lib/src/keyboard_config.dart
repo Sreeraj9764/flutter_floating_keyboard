@@ -19,11 +19,11 @@ class FlutterFloatingKeyboardConfig {
     this.theme,
     this.darkTheme,
     this.brightness,
-    this.keyboardHeight = 240.0,
-    this.keyHeight = 44.0,
-    this.keyBorderRadius = 7.0,
-    this.keySpacing = 5.0,
-    this.rowSpacing = 7.0,
+    this.keyboardHeight = 260.0,
+    this.keyHeight = 46.0,
+    this.keyBorderRadius = 9.0,
+    this.keySpacing = 6.0,
+    this.rowSpacing = 10.0,
     this.enableHaptics = true,
     this.enableSound = true,
     this.enableDrag = true,
@@ -33,7 +33,7 @@ class FlutterFloatingKeyboardConfig {
     this.showKeyPreview,
     this.animateShowHide = true,
     this.elevation = 8.0,
-    this.borderRadius = 14.0,
+    this.borderRadius = 20.0,
     this.widthFactor,
     this.maxKeyboardWidth = 700.0,
     this.constrainDragBounds = true,
@@ -86,13 +86,13 @@ class FlutterFloatingKeyboardConfig {
 
   /// Visual theme used when the ambient brightness is light.
   ///
-  /// If null, [FlutterFloatingKeyboardTheme.light] is used.
+  /// If null, [FlutterFloatingKeyboardTheme.refined] is used.
   final FlutterFloatingKeyboardTheme? theme;
 
   /// Visual theme used when the ambient brightness is dark.
   ///
   /// If null, falls back to [theme] if provided, otherwise
-  /// [FlutterFloatingKeyboardTheme.dark].
+  /// [FlutterFloatingKeyboardTheme.refinedDark].
   final FlutterFloatingKeyboardTheme? darkTheme;
 
   /// Forces the light or dark keyboard theme.
@@ -175,9 +175,9 @@ class FlutterFloatingKeyboardConfig {
   /// [brightness], when set, takes precedence over [ambientBrightness].
   FlutterFloatingKeyboardTheme resolveTheme(Brightness ambientBrightness) {
     if ((brightness ?? ambientBrightness) == Brightness.dark) {
-      return darkTheme ?? theme ?? FlutterFloatingKeyboardTheme.dark;
+      return darkTheme ?? theme ?? FlutterFloatingKeyboardTheme.refinedDark;
     }
-    return theme ?? FlutterFloatingKeyboardTheme.light;
+    return theme ?? FlutterFloatingKeyboardTheme.refined;
   }
 
   /// Computes the responsive keyboard width based on available space.

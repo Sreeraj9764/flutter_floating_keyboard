@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'keyboard_config.dart';
+import 'keyboard_icons.dart';
 import 'keyboard_theme.dart';
 
 /// Data describing an active key press preview bubble.
@@ -90,6 +91,11 @@ class KeyboardKeyWidget extends StatefulWidget {
     this.previewNotifier,
     this.previewCoordinateKey,
     this.hint,
+    this.icon,
+    this.isAccent = false,
+    this.fontSize,
+    this.fontWeight,
+    this.labelColor,
     this.alternates = const [],
     this.onAlternateSelected,
     this.alternatesNotifier,
@@ -134,6 +140,21 @@ class KeyboardKeyWidget extends StatefulWidget {
   /// Small text shown in the key's top-right corner, such as what the key
   /// types with shift.
   final String? hint;
+
+  /// An icon shown instead of [label], which is then only announced.
+  final KeyboardIconKind? icon;
+
+  /// Whether the key uses the theme's accent (e.g. enter showing "search").
+  final bool isAccent;
+
+  /// Label size. Defaults to 22 for one character, else 16.
+  final double? fontSize;
+
+  /// Label weight. Defaults to regular for one character, else medium.
+  final FontWeight? fontWeight;
+
+  /// Label color, overriding the one picked from the key's role.
+  final Color? labelColor;
 
   /// Characters offered when the key is held.
   final List<String> alternates;
@@ -337,28 +358,60 @@ class _KeyboardKeyWidgetState extends State<KeyboardKeyWidget> {
     final theme = widget.theme;
 
     final Color bgColor;
-    if (widget.isActive) {
+    final Color fgColor;
+    if (widget.isAccent) {
+      bgColor = _isPressed
+          ? Color.lerp(theme.accentColor, theme.accentTextColor, 0.15)!
+          : theme.accentColor;
+      fgColor = theme.accentTextColor;
+    } else if (widget.isActive) {
       bgColor = theme.activeKeyColor;
-    } else if (_isPressed) {
-      bgColor = widget.isSpecial
-          ? theme.specialKeyPressedColor
-          : theme.keyPressedColor;
+      fgColor = theme.activeKeyTextColor;
+    } else if (widget.isSpecial) {
+      bgColor =
+          _isPressed ? theme.specialKeyPressedColor : theme.specialKeyColor;
+      fgColor = theme.effectiveSpecialKeyTextColor;
     } else {
-      bgColor = widget.isSpecial ? theme.specialKeyColor : theme.keyColor;
+      bgColor = _isPressed ? theme.keyPressedColor : theme.keyColor;
+      fgColor = theme.keyTextColor;
     }
 
-    final textColor =
-        widget.isActive ? theme.activeKeyTextColor : theme.keyTextColor;
+    final isSingleChar = widget.label.characters.length == 1;
+    final icon = widget.icon;
+    final Widget face = icon != null
+        ? KeyboardIcon(
+            icon,
+            color: fgColor,
+            size: icon == KeyboardIconKind.backspace ||
+                    icon == KeyboardIconKind.dismiss
+                ? 24
+                : 22,
+          )
+        : _withHint(
+            Text(
+              widget.label,
+              maxLines: 1,
+              overflow: TextOverflow.fade,
+              softWrap: false,
+              style: TextStyle(
+                color: widget.labelColor ?? fgColor,
+                fontSize: widget.fontSize ?? (isSingleChar ? 22 : 16),
+                fontWeight: widget.fontWeight ??
+                    (isSingleChar ? FontWeight.w400 : FontWeight.w500),
+                height: 1.1,
+              ),
+            ),
+            fgColor,
+          );
 
-    final isSingleChar = widget.label.length == 1;
-
+    final borderColor = theme.keyBorderColor;
     return Expanded(
       flex: widget.flex,
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: widget.config.keySpacing / 2),
         child: Semantics(
           // One node per key, labelled for screen readers: exclude the
-          // glyph text (e.g. "⌫") and the gesture detector's own node.
+          // glyph or icon and the gesture detector's own node.
           container: true,
           excludeSemantics: true,
           button: true,
@@ -389,27 +442,18 @@ class _KeyboardKeyWidgetState extends State<KeyboardKeyWidget> {
                     borderRadius: BorderRadius.circular(
                       widget.config.keyBorderRadius,
                     ),
+                    border: borderColor == null
+                        ? null
+                        : Border.all(color: borderColor),
                     boxShadow: [
                       BoxShadow(
                         color: theme.keyShadowColor,
                         offset: const Offset(0, 1),
-                        blurRadius: 0,
                       ),
                     ],
                   ),
                   alignment: Alignment.center,
-                  child: _withHint(
-                    Text(
-                      widget.label,
-                      style: TextStyle(
-                        color: textColor,
-                        fontSize: isSingleChar ? 19 : 13,
-                        fontWeight:
-                            isSingleChar ? FontWeight.w400 : FontWeight.w500,
-                      ),
-                    ),
-                    textColor,
-                  ),
+                  child: face,
                 ),
               ),
             ),

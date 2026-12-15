@@ -28,10 +28,26 @@ Future<FlutterFloatingKeyboardController> pumpKeyboardApp(
   return controller;
 }
 
-Finder keyFinder(String label) => find.descendant(
-      of: find.byType(FlutterFloatingKeyboard),
-      matching: find.text(label),
-    );
+/// Special keys show icons, so tests name them by their usual glyph and
+/// find them by their screen reader label.
+const iconKeyLabels = {
+  '⇧': 'Shift',
+  '⇪': 'Caps lock on',
+  '⌫': 'Backspace',
+  '⏎': 'Enter',
+  '⌨↓': 'Dismiss keyboard',
+  '🌐': 'Next keyboard layout',
+};
+
+/// Finds the key labelled [label] (text, or an icon key's glyph).
+Finder keyFinder(String label) {
+  final iconLabel = iconKeyLabels[label];
+  return find.descendant(
+    of: find.byType(FlutterFloatingKeyboard),
+    matching:
+        iconLabel == null ? find.text(label) : find.bySemanticsLabel(iconLabel),
+  );
+}
 
 Future<void> tapKey(WidgetTester tester, String label) async {
   await tester.tap(keyFinder(label));
