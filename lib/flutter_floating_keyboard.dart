@@ -35,4 +35,5 @@ export 'src/keyboard_layout.dart'
 export 'src/flutter_floating_keyboard_overlay.dart'
     show FlutterFloatingKeyboardOverlay;
 export 'src/keyboard_config.dart' show FlutterFloatingKeyboardConfig;
+export 'src/keyboard_labels.dart' show FloatingKeyboardLabels;
 export 'src/keyboard_theme.dart' show FlutterFloatingKeyboardTheme;

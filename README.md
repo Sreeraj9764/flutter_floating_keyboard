@@ -32,6 +32,8 @@ Most on-screen keyboard packages give you their own keyboard widget and make you
 - **Draggable** — reposition the keyboard anywhere on screen
 - **Safe area aware** — respects system UI (home indicator, navigation bar)
 - **QWERTY layout** with letters, numbers, and symbols modes
+- **13 languages built in** — English, French, German, Spanish, Swedish, Norwegian, Danish, Russian, Greek, Arabic, Hebrew, Hindi and Malayalam, picked automatically from the app's locale
+- **Hold a key for accents** — é è ê, ñ, ß, ё, أ إ, ड़ क्ष, ൻ ർ… slide to one and release
 - **Custom layouts** — define your own in a few lines, and switch between several with a 🌐 key
 - **Shift & Caps Lock** support, plus automatic capitalization from the field's `textCapitalization`
 - **Field-aware keys** — `@` for email fields, `/` and `.com` for URL fields, numbers mode for number and phone fields
@@ -131,9 +133,57 @@ FlutterFloatingKeyboardOverlay(
 );
 ```
 
-## Layouts
+## Languages and layouts
 
-The keyboard ships with an English QWERTY layout. Build your own from one string per row; shift, backspace and the bottom row (with `@` for email fields and `/`, `.com` for URL fields) are added for you:
+| Layout | Language | Notes |
+|---|---|---|
+| `english` | English | QWERTY. Hold vowels, `c`, `n`, `s`, `z`… for accents, which also covers Italian, Portuguese, Dutch and more |
+| `french` | Français | AZERTY |
+| `german` | Deutsch | QWERTZ with ü ö ä; hold `s` for ß |
+| `spanish` | Español | ñ; hold `.` for ¿ ¡ |
+| `swedish` | Svenska | å ö ä. Also used for Finnish |
+| `norwegian` | Norsk | å ø æ |
+| `danish` | Dansk | å æ ø |
+| `russian` | Русский | ЙЦУКЕН; hold е for ё, ь for ъ |
+| `greek` | Ελληνικά | Hold vowels for tonos and dialytika |
+| `arabic` | العربية | Hold ا for أ إ آ, ل for لا, `,` for ، ؛ ؟ |
+| `hebrew` | עברית | |
+| `hindi` | हिन्दी | InScript; shift for the second layer, hold for nukta letters and क्ष ज्ञ त्र श्र |
+| `malayalam` | മലയാളം | InScript; shift for the second layer (e.g. ⇧ സ → ശ), hold for chillu letters ൺ ൻ ർ ൽ ൾ and ക്ഷ ശ്ര |
+
+```dart
+FlutterFloatingKeyboardConfig(
+  // Offer every language, or pick the ones your app needs.
+  layouts: FloatingKeyboardLayout.builtIn,
+);
+```
+
+- **Locale:** the layout matching the app's locale is selected automatically (turn this off with `selectLayoutFromLocale: false`). `FloatingKeyboardLayout.forLocale(locale)` returns the built-in layout for a locale, or `null`.
+- **Right-to-left:** the keyboard inserts characters in typing order; the text field lays out Arabic and Hebrew right to left, as with the system keyboard. Set the field's `textDirection` (or the app's locale) to align it to the right.
+- **Shift hints:** in Hindi and Malayalam, shift gives a different letter rather than an uppercase one, so each key shows its shifted letter in the corner (for example, സ shows ശ). Turn this off with `showShiftHints: false`.
+- **Hold for alternates:** hold a key for half a second to see its alternates, slide to one and release. Releasing without sliding types the first one.
+
+### Translating the keys
+
+Special key labels and screen reader labels default to English. Translate them with `FloatingKeyboardLabels`:
+
+```dart
+const FlutterFloatingKeyboardConfig(
+  labels: FloatingKeyboardLabels(
+    space: 'espace',
+    done: 'OK',
+    next: 'suivant',
+    search: 'rechercher',
+    backspaceSemantics: 'Effacer',
+  ),
+);
+```
+
+With more than one layout, the space bar shows the layout's name instead of `space`.
+
+### Custom layouts
+
+Build your own from one string per row; shift, backspace and the bottom row (with `@` for email fields and `/`, `.com` for URL fields) are added for you:
 
 ```dart
 final dvorak = FloatingKeyboardLayout.fromCharacters(
@@ -150,6 +200,8 @@ FlutterFloatingKeyboardConfig(
 
 - A row without spaces gets one key per character. Separate keys with spaces when a key types more than one character: `'ने कि'`.
 - Set what a key types with shift through `shiftedValues: {'ß': 'ẞ'}`. Without one, the key is uppercased when that keeps it one character long.
+- Offer alternates by holding a key with `alternates: {'e': ['é', 'è']}`.
+- Leave out the shift key for scripts without letter case with `includeShift: false`.
 - For full control, pass every row yourself with `FloatingKeyboardKey`:
 
 ```dart
@@ -195,7 +247,10 @@ All properties have sensible defaults. See the [Configuration](#configuration) s
 
 | Property | Type | Default | Description |
 |---|---|---|---|
-| `layouts` | `List<FloatingKeyboardLayout>` | `[FloatingKeyboardLayout.english]` | Layouts the user can switch between; the first is shown initially |
+| `layouts` | `List<FloatingKeyboardLayout>` | `[FloatingKeyboardLayout.english]` | Layouts the user can switch between |
+| `selectLayoutFromLocale` | `bool` | `true` | Start with the layout matching the app's locale |
+| `showShiftHints` | `bool` | `true` | Show a key's shifted letter in its corner when shift doesn't just uppercase it |
+| `labels` | `FloatingKeyboardLabels` | English | Text for special keys and screen readers |
 | `brightness` | `Brightness?` | `null` | Forces the light or dark theme. When `null`, follows the device brightness |
 | `widthFactor` | `double?` | `null` | When set, overrides responsive breakpoints and uses this fraction (0.0–1.0) of available width |
 | `maxKeyboardWidth` | `double` | `700.0` | Maximum keyboard width in logical pixels |

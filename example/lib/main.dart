@@ -48,6 +48,9 @@ class _ExampleAppState extends State<ExampleApp> {
           // the device's light/dark setting.
           config: FlutterFloatingKeyboardConfig(
             brightness: Theme.of(context).brightness,
+            // Every built-in language; the 🌐 key switches between them and
+            // the one matching the app's locale is selected first.
+            layouts: FloatingKeyboardLayout.builtIn,
           ),
           child: child!,
         );
