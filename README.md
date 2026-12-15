@@ -1,12 +1,23 @@
 # flutter_floating_keyboard
 
-A custom floating mini keyboard for Flutter apps. Replaces the system keyboard using Flutter's `TextInputControl` API — works with **all** text widgets (`TextField`, `TextFormField`, `QuillEditor`, etc.) without any modification. Responsive across phones, tablets, and desktop.
+A floating, draggable **on-screen virtual keyboard** for Flutter. It replaces the system keyboard through Flutter's `TextInputControl` API, so it works with **every** text widget you already have (`TextField`, `TextFormField`, `CupertinoTextField`, `QuillEditor`, ...) without changing them.
+
+Built for tablets, kiosks, point-of-sale terminals, and desktop or touchscreen apps where the system keyboard is missing, too big, or in the way.
 
 [![Pub Version](https://img.shields.io/pub/v/flutter_floating_keyboard.svg)](https://pub.dev/packages/flutter_floating_keyboard)
 [![Pub Points](https://img.shields.io/pub/points/flutter_floating_keyboard)](https://pub.dev/packages/flutter_floating_keyboard/score)
 [![GitHub License](https://img.shields.io/github/license/Sreeraj9764/flutter_floating_keyboard)](https://github.com/Sreeraj9764/flutter_floating_keyboard/blob/main/LICENSE)
 [![GitHub Repo](https://img.shields.io/badge/GitHub-Sreeraj9764/flutter__floating__keyboard-blue?logo=github)](https://github.com/Sreeraj9764/flutter_floating_keyboard)
+[![CI](https://github.com/Sreeraj9764/flutter_floating_keyboard/actions/workflows/ci.yml/badge.svg)](https://github.com/Sreeraj9764/flutter_floating_keyboard/actions/workflows/ci.yml)
 [![melos](https://img.shields.io/badge/maintained%20with-melos-f700ff.svg)](https://github.com/invertase/melos)
+
+## Why this package
+
+Most on-screen keyboard packages give you their own keyboard widget and make you wire each text field to it. This one plugs into Flutter's text input system instead:
+
+- **No changes to your text fields.** Focus any field and the floating keyboard appears. Validators, `inputFormatters`, `maxLength`, `onSubmitted` and focus traversal all keep working.
+- **One line to turn it on or off.** `install()` replaces the system keyboard and `uninstall()` restores it, globally or for a single screen.
+- **Reads each field's settings.** It follows `keyboardType`, `textInputAction`, `textCapitalization` and `obscureText`, as the system keyboard does.
 
 ## Screenshots
 
@@ -21,12 +32,16 @@ A custom floating mini keyboard for Flutter apps. Replaces the system keyboard u
 - **Draggable** — reposition the keyboard anywhere on screen
 - **Safe area aware** — respects system UI (home indicator, navigation bar)
 - **QWERTY layout** with letters, numbers, and symbols modes
-- **Shift & Caps Lock** support
+- **Shift & Caps Lock** support, plus automatic capitalization from the field's `textCapitalization`
+- **Field-aware keys** — `@` for email fields, `/` and `.com` for URL fields, numbers mode for number and phone fields
+- **Smart enter key** — shows and performs the field's action (done, next, go, search, send...)
+- **Password-safe** — the key preview bubble never shows in `obscureText` fields
+- **Emoji-safe backspace** — deletes whole characters, including emoji and combined characters
 - **Long-press repeat** for backspace
-- **Haptic feedback** on key press
-- **Fully customizable** appearance (colors, spacing, border radius, elevation)
-- **Dismiss button** to hide the keyboard on demand
-- **Lightweight** — no native code, pure Dart/Flutter
+- **Haptic feedback and key click sound**
+- **Light and dark themes**, fully customizable (colors, spacing, border radius, elevation)
+- **Dismiss button** that ends editing, like the system keyboard's
+- **Lightweight** — no dependencies, no native code, pure Dart/Flutter
 
 ## Getting Started
 
@@ -50,6 +65,11 @@ MaterialApp.router(
   builder: (context, child) {
     return FlutterFloatingKeyboardOverlay(
       controller: keyboardController,
+      // Optional: match your app's light/dark theme. Without this the
+      // keyboard follows the device's light/dark setting.
+      config: FlutterFloatingKeyboardConfig(
+        brightness: Theme.of(context).brightness,
+      ),
       child: child!,
     );
   },
@@ -79,8 +99,8 @@ Customize the keyboard appearance using `FlutterFloatingKeyboardConfig`:
 FlutterFloatingKeyboardOverlay(
   controller: keyboardController,
   config: FlutterFloatingKeyboardConfig(
-    // Colors are theme-based. iOS-style light/dark presets are resolved
-    // automatically from Theme.of(context).brightness — or override:
+    // Colors are theme-based. iOS-style light/dark presets are picked from
+    // the device brightness (or `brightness` below) — or override them:
     theme: FlutterFloatingKeyboardTheme(
       backgroundColor: Color(0xF2D6D9DE),
       keyColor: Colors.white,
@@ -88,6 +108,7 @@ FlutterFloatingKeyboardOverlay(
       keyTextColor: Color(0xFF1C1C1E),
     ),
     darkTheme: FlutterFloatingKeyboardTheme.dark,
+    brightness: null,          // null = follow the device; or Brightness.light/dark
     keyHeight: 44.0,
     keyBorderRadius: 7.0,
     keySpacing: 5.0,
@@ -122,7 +143,11 @@ FlutterFloatingKeyboardOverlay(
 | `keyboardMode` | `ValueNotifier<KeyboardMode>` — current mode (letters/numbers/symbols) |
 | `isShiftActive` | `ValueNotifier<bool>` — shift state |
 | `isCapsLock` | `ValueNotifier<bool>` — caps lock state |
+| `currentInputType` | `ValueNotifier<TextInputType?>` — focused field's keyboard type |
+| `currentInputAction` | `ValueNotifier<TextInputAction?>` — focused field's input action |
+| `isObscureText` | `ValueNotifier<bool>` — whether the focused field is a password field |
 | `position` | `ValueNotifier<Offset>` — current drag offset |
+| `config` | The `FlutterFloatingKeyboardConfig` in use. The overlay uses it when given no `config`, and replaces it when given one. |
 
 ### FlutterFloatingKeyboardConfig
 
@@ -130,6 +155,7 @@ All properties have sensible defaults. See the [Configuration](#configuration) s
 
 | Property | Type | Default | Description |
 |---|---|---|---|
+| `brightness` | `Brightness?` | `null` | Forces the light or dark theme. When `null`, follows the device brightness |
 | `widthFactor` | `double?` | `null` | When set, overrides responsive breakpoints and uses this fraction (0.0–1.0) of available width |
 | `maxKeyboardWidth` | `double` | `700.0` | Maximum keyboard width in logical pixels |
 
@@ -144,8 +170,8 @@ Works on any platform where Flutter renders its own text fields (iOS, Android, m
 
 ## Requirements
 
-- Flutter ≥ 3.3.0
-- Dart SDK ≥ 3.10.0
+- Flutter ≥ 3.27.0
+- Dart SDK ≥ 3.6.0
 
 ## License
 

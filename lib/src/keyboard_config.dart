@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 import 'keyboard_theme.dart';
 
@@ -8,6 +8,7 @@ class FlutterFloatingKeyboardConfig {
   const FlutterFloatingKeyboardConfig({
     this.theme,
     this.darkTheme,
+    this.brightness,
     this.keyboardHeight = 240.0,
     this.keyHeight = 44.0,
     this.keyBorderRadius = 7.0,
@@ -39,7 +40,18 @@ class FlutterFloatingKeyboardConfig {
   /// [FlutterFloatingKeyboardTheme.dark].
   final FlutterFloatingKeyboardTheme? darkTheme;
 
-  /// Total height of the keyboard widget (used for drag bound clamping).
+  /// Forces the light or dark keyboard theme.
+  ///
+  /// When null (default), the platform brightness from [MediaQuery] is used.
+  /// If your app forces a theme mode that differs from the device setting,
+  /// pass your app's brightness, e.g. `Theme.of(context).brightness` from
+  /// `MaterialApp.builder`.
+  final Brightness? brightness;
+
+  /// Estimated height of the keyboard widget.
+  ///
+  /// The keyboard measures its real size for drag bound clamping; this value
+  /// is only used as a fallback before the first layout.
   final double keyboardHeight;
 
   /// Height of individual keys.
@@ -103,9 +115,11 @@ class FlutterFloatingKeyboardConfig {
   /// Set to `false` to allow unrestricted dragging.
   final bool constrainDragBounds;
 
-  /// Resolves the effective theme for the given ambient [brightness].
-  FlutterFloatingKeyboardTheme resolveTheme(Brightness brightness) {
-    if (brightness == Brightness.dark) {
+  /// Resolves the effective theme for the given ambient [ambientBrightness].
+  ///
+  /// [brightness], when set, takes precedence over [ambientBrightness].
+  FlutterFloatingKeyboardTheme resolveTheme(Brightness ambientBrightness) {
+    if ((brightness ?? ambientBrightness) == Brightness.dark) {
       return darkTheme ?? theme ?? FlutterFloatingKeyboardTheme.dark;
     }
     return theme ?? FlutterFloatingKeyboardTheme.light;
@@ -138,6 +152,7 @@ class FlutterFloatingKeyboardConfig {
   FlutterFloatingKeyboardConfig copyWith({
     FlutterFloatingKeyboardTheme? theme,
     FlutterFloatingKeyboardTheme? darkTheme,
+    Brightness? brightness,
     double? keyboardHeight,
     double? keyHeight,
     double? keyBorderRadius,
@@ -160,6 +175,7 @@ class FlutterFloatingKeyboardConfig {
     return FlutterFloatingKeyboardConfig(
       theme: theme ?? this.theme,
       darkTheme: darkTheme ?? this.darkTheme,
+      brightness: brightness ?? this.brightness,
       keyboardHeight: keyboardHeight ?? this.keyboardHeight,
       keyHeight: keyHeight ?? this.keyHeight,
       keyBorderRadius: keyBorderRadius ?? this.keyBorderRadius,

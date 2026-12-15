@@ -1,6 +1,8 @@
 /// Defines the QWERTY keyboard layout data for all modes.
 library;
 
+import 'package:flutter/services.dart' show TextInputType;
+
 /// The mode of the keyboard layout.
 enum KeyboardMode { letters, numbers, symbols }
 
@@ -100,6 +102,54 @@ class KeyboardLayout {
       KeyData(value: ','),
       KeyData(value: ' ', display: 'space', flex: 5, action: KeyAction.space),
       KeyData(value: '.'),
+      KeyData(value: '', display: '⏎', flex: 2, action: KeyAction.enter),
+      KeyData(value: '', display: '⌨↓', flex: 2, action: KeyAction.dismiss),
+    ],
+  ];
+
+  /// Letters layout adapted to the focused field's [inputType]: email
+  /// fields get an `@` key and URL fields get `/` and `.com` keys.
+  static List<List<KeyData>> lettersFor(TextInputType? inputType) {
+    final typeIndex = inputType?.index;
+    if (typeIndex == TextInputType.emailAddress.index) return emailLetterRows;
+    if (typeIndex == TextInputType.url.index) return urlLetterRows;
+    return letterRows;
+  }
+
+  /// Letters layout for email fields.
+  static final List<List<KeyData>> emailLetterRows = [
+    ...letterRows.take(3),
+    const [
+      KeyData(
+        value: '',
+        display: '123',
+        flex: 2,
+        action: KeyAction.modeSwitch,
+        modeTarget: KeyboardMode.numbers,
+      ),
+      KeyData(value: '@'),
+      KeyData(value: ' ', display: 'space', flex: 5, action: KeyAction.space),
+      KeyData(value: '.'),
+      KeyData(value: '', display: '⏎', flex: 2, action: KeyAction.enter),
+      KeyData(value: '', display: '⌨↓', flex: 2, action: KeyAction.dismiss),
+    ],
+  ];
+
+  /// Letters layout for URL fields.
+  static final List<List<KeyData>> urlLetterRows = [
+    ...letterRows.take(3),
+    const [
+      KeyData(
+        value: '',
+        display: '123',
+        flex: 2,
+        action: KeyAction.modeSwitch,
+        modeTarget: KeyboardMode.numbers,
+      ),
+      KeyData(value: '/'),
+      KeyData(value: ' ', display: 'space', flex: 3, action: KeyAction.space),
+      KeyData(value: '.'),
+      KeyData(value: '.com', flex: 2),
       KeyData(value: '', display: '⏎', flex: 2, action: KeyAction.enter),
       KeyData(value: '', display: '⌨↓', flex: 2, action: KeyAction.dismiss),
     ],

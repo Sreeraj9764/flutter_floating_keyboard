@@ -94,9 +94,8 @@ class FlutterFloatingKeyboardInputControl with TextInputControl {
         ? currentText.replaceRange(selection.start, selection.end, text)
         : currentText + text;
 
-    final newOffset = selection.isValid
-        ? selection.start + text.length
-        : newText.length;
+    final newOffset =
+        selection.isValid ? selection.start + text.length : newText.length;
 
     _editingState = TextEditingValue(
       text: newText,
@@ -117,14 +116,16 @@ class FlutterFloatingKeyboardInputControl with TextInputControl {
     int newOffset;
 
     if (selection.isCollapsed) {
-      // No selection — delete char before cursor
+      // No selection — delete the whole grapheme cluster before the cursor,
+      // so emoji, flags, and combining marks are removed as one character
+      // instead of leaving broken UTF-16 surrogates behind.
       if (selection.start == 0) return; // Nothing to delete
-      newText = currentText.replaceRange(
-        selection.start - 1,
-        selection.start,
-        '',
-      );
-      newOffset = selection.start - 1;
+      final start = CharacterBoundary(
+            currentText,
+          ).getLeadingTextBoundaryAt(selection.start - 1) ??
+          selection.start - 1;
+      newText = currentText.replaceRange(start, selection.start, '');
+      newOffset = start;
     } else {
       // Selection exists — delete selection
       newText = currentText.replaceRange(selection.start, selection.end, '');
@@ -153,5 +154,20 @@ class FlutterFloatingKeyboardInputControl with TextInputControl {
   /// [TextInputAction.done]-like actions.
   void performAction(TextInputAction action) {
     _client?.performAction(action);
+  }
+
+  /// Closes the input connection from the keyboard side, as the system
+  /// keyboard's dismiss key does.
+  ///
+  /// This input control detaches and hides, and the attached text field ends
+  /// editing and loses focus.
+  void closeConnection() {
+    final client = _client;
+    // The framework does not call detach() for a connection closed from the
+    // input side, so reset our state before notifying the client.
+    _attached = false;
+    _client = null;
+    onHide();
+    client?.connectionClosed();
   }
 }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import 'flutter_floating_keyboard.dart';
 import 'flutter_floating_keyboard_controller.dart';
@@ -28,7 +28,7 @@ class FlutterFloatingKeyboardOverlay extends StatelessWidget {
     super.key,
     required this.controller,
     required this.child,
-    this.config = const FlutterFloatingKeyboardConfig(),
+    this.config,
   });
 
   /// The keyboard controller that manages state and input.
@@ -37,8 +37,11 @@ class FlutterFloatingKeyboardOverlay extends StatelessWidget {
   /// The app content (typically the Navigator/router child).
   final Widget child;
 
-  /// Visual configuration for the keyboard.
-  final FlutterFloatingKeyboardConfig config;
+  /// Configuration for the keyboard.
+  ///
+  /// When null, [FlutterFloatingKeyboardController.config] is used. When set,
+  /// it is also assigned to the controller so both use the same settings.
+  final FlutterFloatingKeyboardConfig? config;
 
   @override
   Widget build(BuildContext context) {

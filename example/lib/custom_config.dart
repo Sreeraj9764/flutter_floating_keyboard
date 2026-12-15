@@ -73,10 +73,9 @@ class _CustomConfigExampleState extends State<CustomConfigExample> {
 
   @override
   Widget build(BuildContext context) {
-    // Use the same config for the overlay widget
+    // The overlay uses the controller's config when it is given none.
     return FlutterFloatingKeyboardOverlay(
       controller: _controller,
-      config: _controller.config,
       child: Scaffold(
         appBar: AppBar(title: const Text('Custom Config (Dark Theme)')),
         body: const Padding(

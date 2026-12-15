@@ -44,6 +44,11 @@ class _ExampleAppState extends State<ExampleApp> {
       builder: (context, child) {
         return FlutterFloatingKeyboardOverlay(
           controller: _keyboardController,
+          // Match the keyboard to the app's theme. Without this it follows
+          // the device's light/dark setting.
+          config: FlutterFloatingKeyboardConfig(
+            brightness: Theme.of(context).brightness,
+          ),
           child: child!,
         );
       },

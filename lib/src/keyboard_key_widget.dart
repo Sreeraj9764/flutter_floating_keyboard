@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
 import 'keyboard_config.dart';
@@ -111,8 +111,8 @@ class _KeyboardKeyWidgetState extends State<KeyboardKeyWidget> {
 
   void _showPreview() {
     if (!widget.showPreview || widget.previewNotifier == null) return;
-    final ancestor = widget.previewCoordinateKey?.currentContext
-        ?.findRenderObject();
+    final ancestor =
+        widget.previewCoordinateKey?.currentContext?.findRenderObject();
     final box = context.findRenderObject();
     if (ancestor is! RenderBox || box is! RenderBox || !box.attached) return;
     final origin = box.localToGlobal(Offset.zero, ancestor: ancestor);
@@ -159,7 +159,6 @@ class _KeyboardKeyWidgetState extends State<KeyboardKeyWidget> {
   }
 
   void _handleLongPressStart(LongPressStartDetails details) {
-    if (!widget.enableRepeat) return;
     widget.onPressed();
     _repeatTimer = Timer.periodic(const Duration(milliseconds: 80), (_) {
       widget.onPressed();
@@ -190,9 +189,8 @@ class _KeyboardKeyWidgetState extends State<KeyboardKeyWidget> {
       bgColor = widget.isSpecial ? theme.specialKeyColor : theme.keyColor;
     }
 
-    final textColor = widget.isActive
-        ? theme.activeKeyTextColor
-        : theme.keyTextColor;
+    final textColor =
+        widget.isActive ? theme.activeKeyTextColor : theme.keyTextColor;
 
     final isSingleChar = widget.label.length == 1;
 
@@ -209,8 +207,12 @@ class _KeyboardKeyWidgetState extends State<KeyboardKeyWidget> {
             onTapDown: _handleTapDown,
             onTapUp: _handleTapUp,
             onTapCancel: _handleTapCancel,
-            onLongPressStart: _handleLongPressStart,
-            onLongPressEnd: _handleLongPressEnd,
+            // Only repeating keys listen for long presses: a long-press
+            // recognizer makes the tap recognizer delay onTapDown (and so
+            // the press highlight, haptics and preview) by ~100ms.
+            onLongPressStart:
+                widget.enableRepeat ? _handleLongPressStart : null,
+            onLongPressEnd: widget.enableRepeat ? _handleLongPressEnd : null,
             child: AnimatedScale(
               scale: _isPressed ? 0.97 : 1.0,
               duration: _pressAnimationDuration,
@@ -238,9 +240,8 @@ class _KeyboardKeyWidgetState extends State<KeyboardKeyWidget> {
                   style: TextStyle(
                     color: textColor,
                     fontSize: isSingleChar ? 19 : 13,
-                    fontWeight: isSingleChar
-                        ? FontWeight.w400
-                        : FontWeight.w500,
+                    fontWeight:
+                        isSingleChar ? FontWeight.w400 : FontWeight.w500,
                   ),
                 ),
               ),

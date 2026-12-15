@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'flutter_floating_keyboard_controller.dart';
 import 'keyboard_config.dart';
@@ -18,14 +19,17 @@ class FlutterFloatingKeyboard extends StatefulWidget {
   const FlutterFloatingKeyboard({
     super.key,
     required this.controller,
-    this.config = const FlutterFloatingKeyboardConfig(),
+    this.config,
   });
 
   /// The keyboard controller that manages state and input.
   final FlutterFloatingKeyboardController controller;
 
-  /// Visual configuration for the keyboard.
-  final FlutterFloatingKeyboardConfig config;
+  /// Configuration for the keyboard.
+  ///
+  /// When null, [FlutterFloatingKeyboardController.config] is used. When set,
+  /// it is also assigned to the controller so both use the same settings.
+  final FlutterFloatingKeyboardConfig? config;
 
   @override
   State<FlutterFloatingKeyboard> createState() =>
@@ -52,20 +56,29 @@ class _FlutterFloatingKeyboardState extends State<FlutterFloatingKeyboard>
     end: Offset.zero,
   ).animate(_curve);
 
+  FlutterFloatingKeyboardConfig get _config => widget.controller.config;
+
   @override
   void initState() {
     super.initState();
+    _syncConfig();
     widget.controller.visible.addListener(_handleVisibleChanged);
   }
 
   @override
   void didUpdateWidget(FlutterFloatingKeyboard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _syncConfig();
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.visible.removeListener(_handleVisibleChanged);
       widget.controller.visible.addListener(_handleVisibleChanged);
       _handleVisibleChanged();
     }
+  }
+
+  void _syncConfig() {
+    final config = widget.config;
+    if (config != null) widget.controller.config = config;
   }
 
   @override
@@ -78,7 +91,7 @@ class _FlutterFloatingKeyboardState extends State<FlutterFloatingKeyboard>
 
   void _handleVisibleChanged() {
     final visible = widget.controller.visible.value;
-    if (!widget.config.animateShowHide) {
+    if (!_config.animateShowHide) {
       _animationController.value = visible ? 1.0 : 0.0;
       return;
     }
@@ -121,10 +134,7 @@ class _FlutterFloatingKeyboardState extends State<FlutterFloatingKeyboard>
           },
         );
       },
-      child: _KeyboardBody(
-        controller: widget.controller,
-        config: widget.config,
-      ),
+      child: _KeyboardBody(controller: widget.controller, config: _config),
     );
   }
 }
@@ -158,7 +168,7 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = config.resolveTheme(Theme.of(context).brightness);
+    final theme = config.resolveTheme(MediaQuery.platformBrightnessOf(context));
     final showPreview =
         config.showKeyPreview ?? MediaQuery.sizeOf(context).width < 600;
 
@@ -173,35 +183,45 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
 
             final keyboardWidth = config.computeKeyboardWidth(availableWidth);
 
-            return Material(
+            return PhysicalModel(
               elevation: config.elevation,
               borderRadius: BorderRadius.circular(config.borderRadius),
               color: theme.backgroundColor,
-              child: Stack(
-                key: _bodyStackKey,
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    width: keyboardWidth,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 6,
+              shadowColor: const Color(0xFF000000),
+              child: DefaultTextStyle(
+                // Replace (not merge) the ambient style so key labels never
+                // pick up an app's or WidgetsApp's fallback text style.
+                style: TextStyle(
+                  color: theme.keyTextColor,
+                  fontSize: 14,
+                  decoration: TextDecoration.none,
+                ),
+                child: Stack(
+                  key: _bodyStackKey,
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: keyboardWidth,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 6,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (config.showDragHandle)
+                            _buildDragHandle(context, keyboardWidth, theme),
+                          _buildKeyboardRows(theme, showPreview),
+                        ],
+                      ),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (config.showDragHandle)
-                          _buildDragHandle(context, keyboardWidth, theme),
-                        _buildKeyboardRows(theme, showPreview),
-                      ],
+                    _KeyPreviewLayer(
+                      preview: _preview,
+                      theme: theme,
+                      config: config,
                     ),
-                  ),
-                  _KeyPreviewLayer(
-                    preview: _preview,
-                    theme: theme,
-                    config: config,
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           },
@@ -235,9 +255,11 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
 
         // Vertical: keep keyboard between bottom safe area and below top safe area
         final minDy = -(viewPadding.bottom + 8);
-        final maxDy =
-            screenSize.height -
-            config.keyboardHeight -
+        // Use the measured size; the config value is only an estimate.
+        final keyboardHeight =
+            _bodyStackKey.currentContext?.size?.height ?? config.keyboardHeight;
+        final maxDy = screenSize.height -
+            keyboardHeight -
             viewPadding.bottom -
             viewPadding.top -
             8;
@@ -265,50 +287,52 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
     FlutterFloatingKeyboardTheme theme,
     bool showPreview,
   ) {
-    return ValueListenableBuilder<KeyboardMode>(
-      valueListenable: controller.keyboardMode,
-      builder: (context, mode, _) {
-        return ValueListenableBuilder<bool>(
-          valueListenable: controller.isShiftActive,
-          builder: (context, shiftActive, _) {
-            return ValueListenableBuilder<bool>(
-              valueListenable: controller.isCapsLock,
-              builder: (context, capsLock, _) {
-                final rows = _getRowsForMode(mode);
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: rows.map((row) {
-                    return Padding(
-                      padding: EdgeInsets.symmetric(
-                        vertical: config.rowSpacing / 2,
-                      ),
-                      child: Row(
-                        children: row.map((keyData) {
-                          return _buildKey(
-                            keyData,
-                            shiftActive || capsLock,
-                            capsLock,
-                            theme,
-                            showPreview,
-                          );
-                        }).toList(),
-                      ),
-                    );
-                  }).toList(),
-                );
-              },
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        controller.keyboardMode,
+        controller.isShiftActive,
+        controller.isCapsLock,
+        controller.currentInputType,
+        controller.isObscureText,
+      ]),
+      builder: (context, _) {
+        final mode = controller.keyboardMode.value;
+        final shiftActive = controller.isShiftActive.value;
+        final capsLock = controller.isCapsLock.value;
+        // Never magnify what the user types into a password field.
+        final preview = showPreview && !controller.isObscureText.value;
+        final rows = _getRowsForMode(mode, controller.currentInputType.value);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: rows.map((row) {
+            return Padding(
+              padding: EdgeInsets.symmetric(vertical: config.rowSpacing / 2),
+              child: Row(
+                children: row.map((keyData) {
+                  return _buildKey(
+                    keyData,
+                    shiftActive || capsLock,
+                    capsLock,
+                    theme,
+                    preview,
+                  );
+                }).toList(),
+              ),
             );
-          },
+          }).toList(),
         );
       },
     );
   }
 
-  List<List<KeyData>> _getRowsForMode(KeyboardMode mode) {
+  List<List<KeyData>> _getRowsForMode(
+    KeyboardMode mode,
+    TextInputType? inputType,
+  ) {
     final List<List<KeyData>> rows;
     switch (mode) {
       case KeyboardMode.letters:
-        rows = KeyboardLayout.letterRows;
+        rows = KeyboardLayout.lettersFor(inputType);
         break;
       case KeyboardMode.numbers:
         rows = KeyboardLayout.numberRows;
@@ -491,7 +515,9 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
 
   String _getKeyLabel(KeyData keyData, bool isUppercase) {
     if (keyData.display != null) return keyData.display!;
-    if (isUppercase && keyData.action == KeyAction.character) {
+    if (isUppercase &&
+        keyData.action == KeyAction.character &&
+        keyData.value.length == 1) {
       return keyData.value.toUpperCase();
     }
     return keyData.value;
@@ -534,7 +560,7 @@ class _KeyPreviewLayer extends StatelessWidget {
                 borderRadius: BorderRadius.circular(config.keyBorderRadius + 4),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
+                    color: const Color(0x40000000),
                     offset: const Offset(0, 2),
                     blurRadius: 8,
                   ),
@@ -578,11 +604,11 @@ class _EagerDragArea extends StatelessWidget {
       gestures: <Type, GestureRecognizerFactory>{
         _EagerPanGestureRecognizer:
             GestureRecognizerFactoryWithHandlers<_EagerPanGestureRecognizer>(
-              () => _EagerPanGestureRecognizer(),
-              (_EagerPanGestureRecognizer recognizer) {
-                recognizer.onUpdate = onDragUpdate;
-              },
-            ),
+          () => _EagerPanGestureRecognizer(),
+          (_EagerPanGestureRecognizer recognizer) {
+            recognizer.onUpdate = onDragUpdate;
+          },
+        ),
       },
       child: child,
     );
