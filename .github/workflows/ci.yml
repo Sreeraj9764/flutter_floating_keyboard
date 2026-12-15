@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Flutter ${{ matrix.flutter }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The lowest supported version (pubspec.yaml) and the latest stable.
+        flutter: ['3.27.3', 'stable']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ matrix.flutter == 'stable' && '' || matrix.flutter }}
+          cache: true
+
+      # melos (a dev-only tool) needs a newer Dart than the lowest supported
+      # Flutter ships with. Package users never resolve dev dependencies.
+      - name: Drop dev-only melos on the minimum SDK
+        if: matrix.flutter != 'stable'
+        run: flutter pub remove melos
+
+      - run: flutter pub get
+
+      - name: Check formatting
+        if: matrix.flutter == 'stable'
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - run: flutter analyze lib test
+
+      - run: flutter test
+
+      - name: Publish dry run
+        if: matrix.flutter == 'stable'
+        run: dart pub publish --dry-run

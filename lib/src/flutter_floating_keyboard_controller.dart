@@ -25,19 +25,19 @@ export 'keyboard_layout.dart' show KeyboardMode;
 /// ```
 class FlutterFloatingKeyboardController {
   FlutterFloatingKeyboardController({FlutterFloatingKeyboardConfig? config})
-    : _config = config ?? const FlutterFloatingKeyboardConfig();
+      : _config = config ?? const FlutterFloatingKeyboardConfig();
 
   static FlutterFloatingKeyboardController? _activeInstance;
 
-  final FlutterFloatingKeyboardConfig _config;
+  FlutterFloatingKeyboardConfig _config;
 
   late final FlutterFloatingKeyboardInputControl _inputControl =
       FlutterFloatingKeyboardInputControl(
-        onShow: _handleShow,
-        onHide: _handleHide,
-        onConfigChanged: _handleConfigChanged,
-        onEditingStateChanged: _handleEditingStateChanged,
-      );
+    onShow: _handleShow,
+    onHide: _handleHide,
+    onConfigChanged: _handleConfigChanged,
+    onEditingStateChanged: _handleEditingStateChanged,
+  );
 
   // --- Reactive state ---
 
@@ -63,6 +63,11 @@ class FlutterFloatingKeyboardController {
   final ValueNotifier<TextInputAction?> currentInputAction =
       ValueNotifier<TextInputAction?>(null);
 
+  /// Whether the active text field hides its text (e.g. a password field).
+  ///
+  /// The key preview bubble is never shown while this is true.
+  final ValueNotifier<bool> isObscureText = ValueNotifier<bool>(false);
+
   /// Current position offset for dragging.
   final ValueNotifier<Offset> position = ValueNotifier<Offset>(Offset.zero);
 
@@ -72,7 +77,18 @@ class FlutterFloatingKeyboardController {
   // --- Public API ---
 
   /// The keyboard configuration.
+  ///
+  /// `FlutterFloatingKeyboard` and `FlutterFloatingKeyboardOverlay` use this
+  /// config unless they are given their own, in which case they assign it
+  /// here so the controller and the UI always agree.
   FlutterFloatingKeyboardConfig get config => _config;
+
+  set config(FlutterFloatingKeyboardConfig value) {
+    if (identical(value, _config)) return;
+    _config = value;
+    // Leave any mode that is no longer enabled.
+    keyboardMode.value = _resolveModeTarget(keyboardMode.value);
+  }
 
   /// Whether the custom input control is currently installed.
   bool get isInstalled => _installed;
@@ -121,11 +137,13 @@ class FlutterFloatingKeyboardController {
     if (isShiftActive.value && !isCapsLock.value) {
       isShiftActive.value = false;
     }
+    _updateAutoShift();
   }
 
   /// Handle backspace press.
   void onBackspace() {
     _inputControl.deleteBackward();
+    _updateAutoShift();
   }
 
   /// Handle enter/return press.
@@ -140,6 +158,7 @@ class FlutterFloatingKeyboardController {
         action == TextInputAction.newline ||
         action == TextInputAction.none) {
       _inputControl.insertNewline();
+      _updateAutoShift();
       return;
     }
     _inputControl.performAction(action);
@@ -148,6 +167,7 @@ class FlutterFloatingKeyboardController {
   /// Handle space press.
   void onSpace() {
     _inputControl.insertText(' ');
+    _updateAutoShift();
   }
 
   /// Toggle shift state.
@@ -203,10 +223,11 @@ class FlutterFloatingKeyboardController {
   }
 
   /// Dismiss the keyboard.
+  ///
+  /// Closes the input connection like the system keyboard's dismiss key: the
+  /// active text field ends editing and loses focus.
   void onDismiss() {
-    visible.value = false;
-    // Also unfocus the current text field
-    _inputControl.hide();
+    _inputControl.closeConnection();
   }
 
   /// Update drag position.
@@ -223,6 +244,7 @@ class FlutterFloatingKeyboardController {
     isCapsLock.dispose();
     currentInputType.dispose();
     currentInputAction.dispose();
+    isObscureText.dispose();
     position.dispose();
   }
 
@@ -243,22 +265,66 @@ class FlutterFloatingKeyboardController {
   void _handleConfigChanged(TextInputConfiguration config) {
     currentInputType.value = config.inputType;
     currentInputAction.value = config.inputAction;
+    isObscureText.value = config.obscureText;
 
-    // Auto-switch to number mode for number inputs
-    if (config.inputType == TextInputType.number ||
-        config.inputType == TextInputType.phone) {
-      keyboardMode.value = KeyboardMode.numbers;
+    // Auto-switch to number mode for number inputs. TextInputType equality
+    // also compares the signed/decimal flags, so compare the index to match
+    // TextInputType.numberWithOptions(...) as well.
+    final typeIndex = config.inputType.index;
+    if (typeIndex == TextInputType.number.index ||
+        typeIndex == TextInputType.phone.index) {
+      keyboardMode.value = _resolveModeTarget(KeyboardMode.numbers);
     } else if (keyboardMode.value != KeyboardMode.letters) {
       // Reset to letters for text inputs
       keyboardMode.value = KeyboardMode.letters;
     }
+    _updateAutoShift();
   }
 
   void _handleEditingStateChanged(TextEditingValue value) {
-    // Could be used for future features like showing cursor position
+    _updateAutoShift();
+  }
+
+  /// Engages or releases shift to follow the active field's
+  /// [TextCapitalization], like the system keyboard does.
+  void _updateAutoShift() {
+    if (isCapsLock.value) return;
+    final capitalization = _inputControl.currentConfig?.textCapitalization ??
+        TextCapitalization.none;
+    if (capitalization == TextCapitalization.none) return;
+    isShiftActive.value = _shouldCapitalize(
+      capitalization,
+      _inputControl.editingState,
+    );
+  }
+
+  static final RegExp _sentenceEnd = RegExp(r'([.!?]\s+|\n\s*)$');
+  static final RegExp _trailingWhitespace = RegExp(r'\s$');
+
+  static bool _shouldCapitalize(
+    TextCapitalization capitalization,
+    TextEditingValue value,
+  ) {
+    if (capitalization == TextCapitalization.characters) return true;
+    final selection = value.selection;
+    final before = selection.isValid
+        ? value.text.substring(0, selection.start)
+        : value.text;
+    if (before.trim().isEmpty) return true;
+    switch (capitalization) {
+      case TextCapitalization.words:
+        return _trailingWhitespace.hasMatch(before);
+      case TextCapitalization.sentences:
+        return _sentenceEnd.hasMatch(before);
+      case TextCapitalization.characters:
+      case TextCapitalization.none:
+        return false;
+    }
   }
 
   String _resolveCase(String key) {
+    // Multi-character keys such as ".com" are inserted as-is.
+    if (key.length != 1) return key;
     if (isShiftActive.value || isCapsLock.value) {
       return key.toUpperCase();
     }

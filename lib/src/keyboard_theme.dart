@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 /// Visual theme for the floating keyboard, modeled after the iOS/iPadOS
 /// system keyboard.
