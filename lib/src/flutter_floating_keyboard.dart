@@ -81,6 +81,40 @@ class _FlutterFloatingKeyboardState extends State<FlutterFloatingKeyboard>
     if (config != null) widget.controller.config = config;
   }
 
+  Locale? _lastLocale;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _selectLayoutForLocale();
+  }
+
+  /// Selects the configured layout matching the app's locale, when the
+  /// keyboard is first built and whenever the locale changes.
+  void _selectLayoutForLocale() {
+    final locale = Localizations.maybeLocaleOf(context) ??
+        WidgetsBinding.instance.platformDispatcher.locale;
+    if (locale == _lastLocale) return;
+    _lastLocale = locale;
+    if (!_config.selectLayoutFromLocale) return;
+
+    final builtIn = FloatingKeyboardLayout.forLocale(locale);
+    final index = _config.layouts.indexWhere(
+      (layout) =>
+          identical(layout, builtIn) ||
+          layout.locale?.languageCode == locale.languageCode,
+    );
+    if (index < 0) return;
+    // Changing the notifier notifies listeners, which is not allowed while
+    // building, so select after this frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (index < widget.controller.config.layouts.length) {
+        widget.controller.selectLayout(index);
+      }
+    });
+  }
+
   @override
   void dispose() {
     widget.controller.visible.removeListener(_handleVisibleChanged);
@@ -160,9 +194,14 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
   final ValueNotifier<KeyPreviewValue?> _preview =
       ValueNotifier<KeyPreviewValue?>(null);
 
+  /// Currently open alternates popup (null when no key is held).
+  final ValueNotifier<KeyAlternatesValue?> _alternates =
+      ValueNotifier<KeyAlternatesValue?>(null);
+
   @override
   void dispose() {
     _preview.dispose();
+    _alternates.dispose();
     super.dispose();
   }
 
@@ -217,6 +256,11 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
                     ),
                     _KeyPreviewLayer(
                       preview: _preview,
+                      theme: theme,
+                      config: config,
+                    ),
+                    _KeyAlternatesLayer(
+                      alternates: _alternates,
                       theme: theme,
                       config: config,
                     ),
@@ -392,6 +436,13 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
           previewNotifier: _preview,
           previewCoordinateKey: _bodyStackKey,
           onPressed: () => controller.onKeyPressed(key),
+          hint: config.showShiftHints && !isUppercase ? key.shiftHint : null,
+          alternates: key.alternatesFor(shifted: isUppercase),
+          alternatesNotifier: _alternates,
+          // The alternates are already resolved for the shift state.
+          onAlternateSelected: (text) => controller.onKeyPressed(
+            FloatingKeyboardKey.character(text, shiftedValue: text),
+          ),
         );
 
       case KeyAction.backspace:
@@ -402,7 +453,7 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
           enableRepeat: true,
           config: config,
           theme: theme,
-          semanticLabel: 'Backspace',
+          semanticLabel: config.labels.backspaceSemantics,
           onPressed: controller.onBackspace,
         );
 
@@ -414,21 +465,25 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
           isActive: isUppercase,
           config: config,
           theme: theme,
-          semanticLabel: isCapsLock ? 'Caps lock on' : 'Shift',
+          semanticLabel: isCapsLock
+              ? config.labels.capsLockSemantics
+              : config.labels.shiftSemantics,
           onPressed: controller.onShift,
         );
 
       case KeyAction.space:
         // Like the system keyboard, name the layout on the space bar when
         // the user can switch layouts.
-        final spaceLabel =
-            _hasMultipleLayouts ? controller.currentLayout.name : label;
+        final spaceLabel = key.label ??
+            (_hasMultipleLayouts
+                ? controller.currentLayout.name
+                : config.labels.space);
         return KeyboardKeyWidget(
           label: spaceLabel,
           flex: key.flex,
           config: config,
           theme: theme,
-          semanticLabel: 'Space',
+          semanticLabel: config.labels.spaceSemantics,
           onPressed: controller.onSpace,
         );
 
@@ -445,7 +500,7 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
           isSpecial: true,
           config: config,
           theme: theme,
-          semanticLabel: 'Dismiss keyboard',
+          semanticLabel: config.labels.dismissSemantics,
           onPressed: controller.onDismiss,
         );
 
@@ -456,7 +511,7 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
           isSpecial: true,
           config: config,
           theme: theme,
-          semanticLabel: 'Next keyboard layout',
+          semanticLabel: config.labels.nextLayoutSemantics,
           onPressed: controller.onNextLayout,
         );
     }
@@ -471,7 +526,7 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
     return ValueListenableBuilder<TextInputAction?>(
       valueListenable: controller.currentInputAction,
       builder: (context, action, _) {
-        final actionLabel = _enterLabelForAction(action);
+        final actionLabel = config.labels.forAction(action);
         final label = actionLabel ?? defaultLabel;
         return KeyboardKeyWidget(
           label: label,
@@ -479,32 +534,11 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
           isSpecial: true,
           config: config,
           theme: theme,
-          semanticLabel: actionLabel ?? 'Enter',
+          semanticLabel: actionLabel ?? config.labels.enterSemantics,
           onPressed: controller.onEnter,
         );
       },
     );
-  }
-
-  String? _enterLabelForAction(TextInputAction? action) {
-    switch (action) {
-      case TextInputAction.done:
-        return 'done';
-      case TextInputAction.go:
-        return 'go';
-      case TextInputAction.search:
-        return 'search';
-      case TextInputAction.next:
-        return 'next';
-      case TextInputAction.send:
-        return 'send';
-      case TextInputAction.join:
-        return 'join';
-      case TextInputAction.continueAction:
-        return 'continue';
-      default:
-        return null; // newline / unspecified → default ⏎ glyph
-    }
   }
 
   Widget _buildModeSwitchKey(
@@ -522,10 +556,10 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
       target = KeyboardMode.symbols;
       effectiveLabel = '#+=';
     }
-    final semanticTarget = switch (target) {
-      KeyboardMode.numbers => 'numbers',
-      KeyboardMode.symbols => 'symbols',
-      KeyboardMode.letters || null => 'letters',
+    final semanticLabel = switch (target) {
+      KeyboardMode.numbers => config.labels.numbersSemantics,
+      KeyboardMode.symbols => config.labels.symbolsSemantics,
+      KeyboardMode.letters || null => config.labels.lettersSemantics,
     };
     return KeyboardKeyWidget(
       label: effectiveLabel,
@@ -533,8 +567,82 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
       isSpecial: true,
       config: config,
       theme: theme,
-      semanticLabel: 'Switch to $semanticTarget',
+      semanticLabel: semanticLabel,
       onPressed: () => controller.onModeSwitch(target),
+    );
+  }
+}
+
+/// Renders the alternates popup above a held key.
+class _KeyAlternatesLayer extends StatelessWidget {
+  const _KeyAlternatesLayer({
+    required this.alternates,
+    required this.theme,
+    required this.config,
+  });
+
+  final ValueNotifier<KeyAlternatesValue?> alternates;
+  final FlutterFloatingKeyboardTheme theme;
+  final FlutterFloatingKeyboardConfig config;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<KeyAlternatesValue?>(
+      valueListenable: alternates,
+      builder: (context, value, _) {
+        if (value == null) return const SizedBox.shrink();
+        final radius = BorderRadius.circular(config.keyBorderRadius + 2);
+        return Positioned.fromRect(
+          rect: value.rect,
+          child: IgnorePointer(
+            child: Container(
+              decoration: BoxDecoration(
+                color: theme.keyColor,
+                borderRadius: radius,
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0x40000000),
+                    offset: const Offset(0, 2),
+                    blurRadius: 8,
+                  ),
+                  BoxShadow(
+                    color: theme.keyShadowColor,
+                    offset: const Offset(0, 1),
+                  ),
+                ],
+              ),
+              padding: const EdgeInsets.all(3),
+              child: Row(
+                children: [
+                  for (var i = 0; i < value.options.length; i++)
+                    Expanded(
+                      child: Container(
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: i == value.selected
+                              ? theme.selectedAlternateColor
+                              : null,
+                          borderRadius: BorderRadius.circular(
+                            config.keyBorderRadius,
+                          ),
+                        ),
+                        child: Text(
+                          value.options[i],
+                          style: TextStyle(
+                            color: i == value.selected
+                                ? theme.selectedAlternateTextColor
+                                : theme.keyTextColor,
+                            fontSize: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

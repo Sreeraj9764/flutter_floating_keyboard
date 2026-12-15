@@ -19,6 +19,8 @@ class FlutterFloatingKeyboardTheme {
     this.activeKeyTextColor = const Color(0xFF1C1C1E),
     this.keyShadowColor = const Color(0x4D000000),
     this.dragHandleColor = const Color(0xFF9BA0A8),
+    this.selectedAlternateColor = const Color(0xFF007AFF),
+    this.selectedAlternateTextColor = const Color(0xFFFFFFFF),
   });
 
   /// Light preset, matching the iOS light keyboard.
@@ -37,6 +39,8 @@ class FlutterFloatingKeyboardTheme {
     activeKeyTextColor: Color(0xFF1C1C1E),
     keyShadowColor: Color(0x66000000),
     dragHandleColor: Color(0x59FFFFFF),
+    selectedAlternateColor: Color(0xFF0A84FF),
+    selectedAlternateTextColor: Color(0xFFFFFFFF),
   );
 
   /// Background color of the keyboard deck (container).
@@ -69,6 +73,12 @@ class FlutterFloatingKeyboardTheme {
   /// Color of the drag handle pill.
   final Color dragHandleColor;
 
+  /// Fill color of the highlighted option in a held key's alternates popup.
+  final Color selectedAlternateColor;
+
+  /// Text color of the highlighted option in a held key's alternates popup.
+  final Color selectedAlternateTextColor;
+
   /// Create a copy with modified values.
   FlutterFloatingKeyboardTheme copyWith({
     Color? backgroundColor,
@@ -81,6 +91,8 @@ class FlutterFloatingKeyboardTheme {
     Color? activeKeyTextColor,
     Color? keyShadowColor,
     Color? dragHandleColor,
+    Color? selectedAlternateColor,
+    Color? selectedAlternateTextColor,
   }) {
     return FlutterFloatingKeyboardTheme(
       backgroundColor: backgroundColor ?? this.backgroundColor,
@@ -94,6 +106,10 @@ class FlutterFloatingKeyboardTheme {
       activeKeyTextColor: activeKeyTextColor ?? this.activeKeyTextColor,
       keyShadowColor: keyShadowColor ?? this.keyShadowColor,
       dragHandleColor: dragHandleColor ?? this.dragHandleColor,
+      selectedAlternateColor:
+          selectedAlternateColor ?? this.selectedAlternateColor,
+      selectedAlternateTextColor:
+          selectedAlternateTextColor ?? this.selectedAlternateTextColor,
     );
   }
 }

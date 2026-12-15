@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'keyboard_labels.dart';
 import 'keyboard_layout.dart';
 import 'keyboard_theme.dart';
 
@@ -8,6 +9,9 @@ import 'keyboard_theme.dart';
 class FlutterFloatingKeyboardConfig {
   const FlutterFloatingKeyboardConfig({
     this.layouts = const [FloatingKeyboardLayout.english],
+    this.selectLayoutFromLocale = true,
+    this.showShiftHints = true,
+    this.labels = const FloatingKeyboardLabels(),
     this.theme,
     this.darkTheme,
     this.brightness,
@@ -37,6 +41,23 @@ class FlutterFloatingKeyboardConfig {
   /// [FloatingKeyboardLayout.english]. With more than one, a 🌐 key cycles
   /// through them and the space bar shows the current layout's name.
   final List<FloatingKeyboardLayout> layouts;
+
+  /// Whether to start with the layout in [layouts] whose
+  /// [FloatingKeyboardLayout.locale] matches the app's locale.
+  ///
+  /// The match is made when the keyboard is first built and whenever the
+  /// app's locale changes. When no layout matches, the first one is used.
+  final bool selectLayoutFromLocale;
+
+  /// Whether keys show what shift types in their corner when it is not
+  /// simply the uppercase letter (see [FloatingKeyboardKey.shiftHint]).
+  ///
+  /// This makes the second layer of layouts such as Hindi and Malayalam
+  /// discoverable. Latin layouts are unaffected.
+  final bool showShiftHints;
+
+  /// Text for the special keys. Defaults to English.
+  final FloatingKeyboardLabels labels;
 
   /// Visual theme used when the ambient brightness is light.
   ///
@@ -160,6 +181,9 @@ class FlutterFloatingKeyboardConfig {
   /// Create a copy with modified values.
   FlutterFloatingKeyboardConfig copyWith({
     List<FloatingKeyboardLayout>? layouts,
+    bool? selectLayoutFromLocale,
+    bool? showShiftHints,
+    FloatingKeyboardLabels? labels,
     FlutterFloatingKeyboardTheme? theme,
     FlutterFloatingKeyboardTheme? darkTheme,
     Brightness? brightness,
@@ -184,6 +208,10 @@ class FlutterFloatingKeyboardConfig {
   }) {
     return FlutterFloatingKeyboardConfig(
       layouts: layouts ?? this.layouts,
+      selectLayoutFromLocale:
+          selectLayoutFromLocale ?? this.selectLayoutFromLocale,
+      showShiftHints: showShiftHints ?? this.showShiftHints,
+      labels: labels ?? this.labels,
       theme: theme ?? this.theme,
       darkTheme: darkTheme ?? this.darkTheme,
       brightness: brightness ?? this.brightness,

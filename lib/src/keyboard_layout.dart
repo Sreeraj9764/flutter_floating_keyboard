@@ -1,8 +1,11 @@
 /// Keyboard layout model: keys, rows per mode, and the built-in layouts.
 library;
 
+import 'package:flutter/foundation.dart' show immutable, listEquals;
 import 'package:flutter/services.dart' show CharacterBoundary, TextInputType;
-import 'package:flutter/widgets.dart' show Locale, immutable;
+import 'package:flutter/widgets.dart' show Locale;
+
+part 'localized_layouts.dart';
 
 /// The mode of the keyboard layout.
 enum KeyboardMode { letters, numbers, symbols }
@@ -55,17 +58,23 @@ class FloatingKeyboardKey {
     this.flex = 1,
     this.action = KeyAction.character,
     this.modeTarget,
+    this.alternates = const [],
+    this.shiftedAlternates,
   }) : assert(
           action != KeyAction.modeSwitch || modeTarget != null,
           'A modeSwitch key needs a modeTarget.',
         );
 
   /// A key that types [value], or [shiftedValue] while shift is active.
+  ///
+  /// Holding the key shows its [alternates] (e.g. accented letters).
   const FloatingKeyboardKey.character(
     this.value, {
     this.shiftedValue,
     this.label,
     this.flex = 1,
+    this.alternates = const [],
+    this.shiftedAlternates,
   })  : action = KeyAction.character,
         modeTarget = null;
 
@@ -74,35 +83,48 @@ class FloatingKeyboardKey {
       : value = '',
         shiftedValue = null,
         action = KeyAction.shift,
-        modeTarget = null;
+        modeTarget = null,
+        alternates = const [],
+        shiftedAlternates = null;
 
   /// The backspace key. Repeats while held.
   const FloatingKeyboardKey.backspace({this.label = '⌫', this.flex = 2})
       : value = '',
         shiftedValue = null,
         action = KeyAction.backspace,
-        modeTarget = null;
+        modeTarget = null,
+        alternates = const [],
+        shiftedAlternates = null;
 
   /// The space bar.
-  const FloatingKeyboardKey.space({this.label = 'space', this.flex = 5})
+  ///
+  /// Shows `FloatingKeyboardLabels.space`, or the layout name when there are
+  /// several layouts, unless [label] is set.
+  const FloatingKeyboardKey.space({this.label, this.flex = 5})
       : value = ' ',
         shiftedValue = null,
         action = KeyAction.space,
-        modeTarget = null;
+        modeTarget = null,
+        alternates = const [],
+        shiftedAlternates = null;
 
   /// The enter key. Its label follows the field's input action.
   const FloatingKeyboardKey.enter({this.label = '⏎', this.flex = 2})
       : value = '',
         shiftedValue = null,
         action = KeyAction.enter,
-        modeTarget = null;
+        modeTarget = null,
+        alternates = const [],
+        shiftedAlternates = null;
 
   /// The dismiss key.
   const FloatingKeyboardKey.dismiss({this.label = '⌨↓', this.flex = 2})
       : value = '',
         shiftedValue = null,
         action = KeyAction.dismiss,
-        modeTarget = null;
+        modeTarget = null,
+        alternates = const [],
+        shiftedAlternates = null;
 
   /// A key that switches to [target] mode.
   const FloatingKeyboardKey.modeSwitch(
@@ -112,14 +134,18 @@ class FloatingKeyboardKey {
   })  : value = '',
         shiftedValue = null,
         action = KeyAction.modeSwitch,
-        modeTarget = target;
+        modeTarget = target,
+        alternates = const [],
+        shiftedAlternates = null;
 
   /// The globe key that switches to the next layout.
   const FloatingKeyboardKey.nextLayout({this.label = '🌐', this.flex = 1})
       : value = '',
         shiftedValue = null,
         action = KeyAction.nextLayout,
-        modeTarget = null;
+        modeTarget = null,
+        alternates = const [],
+        shiftedAlternates = null;
 
   /// The text a character key inserts.
   final String value;
@@ -142,17 +168,45 @@ class FloatingKeyboardKey {
   /// The mode a [KeyAction.modeSwitch] key switches to.
   final KeyboardMode? modeTarget;
 
+  /// Characters offered when a character key is held, such as accented
+  /// letters. Slide to one and release to type it.
+  final List<String> alternates;
+
+  /// [alternates] offered while shift is active.
+  ///
+  /// When null, each alternate is uppercased if that keeps its length.
+  final List<String>? shiftedAlternates;
+
+  /// The alternates offered for the given shift state.
+  List<String> alternatesFor({required bool shifted}) {
+    if (!shifted) return alternates;
+    return shiftedAlternates ?? [for (final a in alternates) _upperIfSafe(a)];
+  }
+
+  static String _upperIfSafe(String text) {
+    final upper = text.toUpperCase();
+    return upper.length == text.length ? upper : text;
+  }
+
   /// The text this key inserts while shift is active.
   String get effectiveShiftedValue {
-    final shifted = shiftedValue;
-    if (shifted != null) return shifted;
-    final upper = value.toUpperCase();
-    return upper.length == value.length ? upper : value;
+    return shiftedValue ?? _upperIfSafe(value);
   }
 
   /// The text inserted for the given shift state.
   String valueFor({required bool shifted}) =>
       shifted ? effectiveShiftedValue : value;
+
+  /// The character to show as a small hint in the key's corner, or null.
+  ///
+  /// Set when shift gives something other than the uppercase letter, as in
+  /// InScript layouts (`സ` gives `ശ`), so those characters can be found.
+  String? get shiftHint {
+    final shifted = shiftedValue;
+    if (action != KeyAction.character || shifted == null) return null;
+    if (shifted == value || shifted == value.toUpperCase()) return null;
+    return shifted;
+  }
 
   /// The text shown on the key for the given shift state.
   ///
@@ -197,11 +251,21 @@ class FloatingKeyboardKey {
       other.label == label &&
       other.flex == flex &&
       other.action == action &&
-      other.modeTarget == modeTarget;
+      other.modeTarget == modeTarget &&
+      listEquals(other.alternates, alternates) &&
+      listEquals(other.shiftedAlternates, shiftedAlternates);
 
   @override
-  int get hashCode =>
-      Object.hash(value, shiftedValue, label, flex, action, modeTarget);
+  int get hashCode => Object.hash(
+        value,
+        shiftedValue,
+        label,
+        flex,
+        action,
+        modeTarget,
+        Object.hashAll(alternates),
+        shiftedAlternates == null ? null : Object.hashAll(shiftedAlternates!),
+      );
 
   @override
   String toString() => 'FloatingKeyboardKey($action, ${label ?? value})';
@@ -238,9 +302,15 @@ class FloatingKeyboardLayout {
   /// key per character, so `'qwertyuiop'` and `'q w e r t y u i o p'` are
   /// the same. Use spaces for keys that type more than one character.
   ///
-  /// Shift is added to the start of the last row and backspace to its end.
-  /// The standard bottom row is added below, with an `@` key for email
-  /// fields and `/` and `.com` keys for URL fields.
+  /// Shift is added to the start of the last row (unless [includeShift] is
+  /// false, for scripts without letter case) and backspace to its end. The
+  /// standard bottom row is added below, with an `@` key for email fields
+  /// and `/` and `.com` keys for URL fields.
+  ///
+  /// [shiftedValues] maps a key to what it types with shift. [alternates]
+  /// maps a key to the characters offered when it is held; it is looked up
+  /// by both the key's value and its shifted value, and also applies to the
+  /// bottom row's `,` and `.` keys.
   ///
   /// ```dart
   /// final dvorak = FloatingKeyboardLayout.fromCharacters(
@@ -253,31 +323,56 @@ class FloatingKeyboardLayout {
     Locale? locale,
     required List<String> rows,
     Map<String, String> shiftedValues = const {},
+    Map<String, List<String>> alternates = const {},
+    bool includeShift = true,
     List<List<FloatingKeyboardKey>> numbers = defaultNumberRows,
     List<List<FloatingKeyboardKey>> symbols = defaultSymbolRows,
   }) {
     assert(rows.isNotEmpty, 'A layout needs at least one row.');
+    FloatingKeyboardKey characterKey(String char) {
+      final shifted = shiftedValues[char];
+      return FloatingKeyboardKey.character(
+        char,
+        shiftedValue: shifted,
+        alternates: alternates[char] ?? const [],
+        // A key with an explicit shifted value only offers alternates
+        // given for that value.
+        shiftedAlternates:
+            shifted == null ? null : alternates[shifted] ?? const [],
+      );
+    }
+
     final characterRows = [
       for (final row in rows)
-        [
-          for (final char in _splitKeys(row))
-            FloatingKeyboardKey.character(
-              char,
-              shiftedValue: shiftedValues[char],
-            ),
-        ],
+        [for (final char in _splitKeys(row)) characterKey(char)],
     ];
     characterRows.last = [
-      const FloatingKeyboardKey.shift(),
+      if (includeShift) const FloatingKeyboardKey.shift(),
       ...characterRows.last,
       const FloatingKeyboardKey.backspace(),
     ];
+
+    // Give the bottom row's punctuation keys their alternates, if any.
+    List<FloatingKeyboardKey> bottom(List<FloatingKeyboardKey> row) => [
+          for (final key in row)
+            key.action == KeyAction.character &&
+                    alternates.containsKey(key.value)
+                ? FloatingKeyboardKey.character(
+                    key.value,
+                    shiftedValue: key.shiftedValue,
+                    label: key.label,
+                    flex: key.flex,
+                    alternates: alternates[key.value]!,
+                  )
+                : key,
+        ];
+
     return FloatingKeyboardLayout(
       name: name,
       locale: locale,
-      letters: [...characterRows, _lettersBottomRow],
-      emailLetters: [...characterRows, _emailBottomRow],
-      urlLetters: [...characterRows, _urlBottomRow],
+      letters: [...characterRows, bottom(_lettersBottomRow)],
+      emailLetters: [...characterRows, bottom(_emailBottomRow)],
+      urlLetters: [...characterRows, bottom(_urlBottomRow)],
       numbers: numbers,
       symbols: symbols,
     );
@@ -350,7 +445,102 @@ class FloatingKeyboardLayout {
 
   // --- Built-in layouts ---
 
-  /// English QWERTY layout.
+  /// French AZERTY layout.
+  static final FloatingKeyboardLayout french = _french;
+
+  /// German QWERTZ layout.
+  static final FloatingKeyboardLayout german = _german;
+
+  /// Spanish layout, with `ñ`.
+  static final FloatingKeyboardLayout spanish = _spanish;
+
+  /// Swedish layout (also used for Finnish), with `å ö ä`.
+  static final FloatingKeyboardLayout swedish = _swedish;
+
+  /// Norwegian layout, with `å ø æ`.
+  static final FloatingKeyboardLayout norwegian = _norwegian;
+
+  /// Danish layout, with `å æ ø`.
+  static final FloatingKeyboardLayout danish = _danish;
+
+  /// Russian ЙЦУКЕН layout. Hold `е` for `ё` and `ь` for `ъ`.
+  static final FloatingKeyboardLayout russian = _russian;
+
+  /// Greek layout. Hold a vowel for its accented forms.
+  static final FloatingKeyboardLayout greek = _greek;
+
+  /// Arabic layout. Text direction follows the text field.
+  static final FloatingKeyboardLayout arabic = _arabic;
+
+  /// Hebrew layout. Text direction follows the text field.
+  static final FloatingKeyboardLayout hebrew = _hebrew;
+
+  /// Hindi (Devanagari) layout based on InScript, the Indian standard.
+  /// Shift gives the second InScript layer; hold keys for nukta letters
+  /// and common conjuncts.
+  static final FloatingKeyboardLayout hindi = _hindi;
+
+  /// Malayalam layout based on InScript, the Indian standard. Shift gives
+  /// the second InScript layer; hold keys for chillu letters.
+  static final FloatingKeyboardLayout malayalam = _malayalam;
+
+  /// Every built-in layout, English first.
+  static final List<FloatingKeyboardLayout> builtIn = List.unmodifiable([
+    english,
+    french,
+    german,
+    spanish,
+    swedish,
+    norwegian,
+    danish,
+    russian,
+    greek,
+    arabic,
+    hebrew,
+    hindi,
+    malayalam,
+  ]);
+
+  /// The built-in layout for [locale]'s language, or null if there is none.
+  static FloatingKeyboardLayout? forLocale(Locale locale) {
+    switch (locale.languageCode) {
+      case 'en':
+        return english;
+      case 'fr':
+        return french;
+      case 'de':
+        return german;
+      case 'es':
+        return spanish;
+      case 'sv':
+      case 'fi':
+        return swedish;
+      case 'nb':
+      case 'nn':
+      case 'no':
+        return norwegian;
+      case 'da':
+        return danish;
+      case 'ru':
+        return russian;
+      case 'el':
+        return greek;
+      case 'ar':
+        return arabic;
+      case 'he':
+      case 'iw':
+        return hebrew;
+      case 'hi':
+        return hindi;
+      case 'ml':
+        return malayalam;
+    }
+    return null;
+  }
+
+  /// English QWERTY layout. Holding a vowel or `c`, `n`, `s`, `z`... offers
+  /// accented letters, which also covers Italian, Portuguese, Dutch and
+  /// other Latin-script languages.
   static const FloatingKeyboardLayout english = FloatingKeyboardLayout(
     name: 'English',
     locale: Locale('en'),
@@ -363,34 +553,38 @@ class FloatingKeyboardLayout {
     [
       FloatingKeyboardKey.character('q'),
       FloatingKeyboardKey.character('w'),
-      FloatingKeyboardKey.character('e'),
+      FloatingKeyboardKey.character('e',
+          alternates: ['è', 'é', 'ê', 'ë', 'ē', 'ė', 'ę']),
       FloatingKeyboardKey.character('r'),
       FloatingKeyboardKey.character('t'),
-      FloatingKeyboardKey.character('y'),
-      FloatingKeyboardKey.character('u'),
-      FloatingKeyboardKey.character('i'),
-      FloatingKeyboardKey.character('o'),
+      FloatingKeyboardKey.character('y', alternates: ['ÿ']),
+      FloatingKeyboardKey.character('u', alternates: ['û', 'ü', 'ù', 'ú', 'ū']),
+      FloatingKeyboardKey.character('i',
+          alternates: ['î', 'ï', 'í', 'ī', 'į', 'ì']),
+      FloatingKeyboardKey.character('o',
+          alternates: ['ô', 'ö', 'ò', 'ó', 'œ', 'ø', 'ō', 'õ']),
       FloatingKeyboardKey.character('p'),
     ],
     [
-      FloatingKeyboardKey.character('a'),
-      FloatingKeyboardKey.character('s'),
+      FloatingKeyboardKey.character('a',
+          alternates: ['à', 'á', 'â', 'ä', 'æ', 'ã', 'å', 'ā']),
+      FloatingKeyboardKey.character('s', alternates: ['ß', 'ś', 'š']),
       FloatingKeyboardKey.character('d'),
       FloatingKeyboardKey.character('f'),
       FloatingKeyboardKey.character('g'),
       FloatingKeyboardKey.character('h'),
       FloatingKeyboardKey.character('j'),
       FloatingKeyboardKey.character('k'),
-      FloatingKeyboardKey.character('l'),
+      FloatingKeyboardKey.character('l', alternates: ['ł']),
     ],
     [
       FloatingKeyboardKey.shift(),
-      FloatingKeyboardKey.character('z'),
+      FloatingKeyboardKey.character('z', alternates: ['ž', 'ź', 'ż']),
       FloatingKeyboardKey.character('x'),
-      FloatingKeyboardKey.character('c'),
+      FloatingKeyboardKey.character('c', alternates: ['ç', 'ć', 'č']),
       FloatingKeyboardKey.character('v'),
       FloatingKeyboardKey.character('b'),
-      FloatingKeyboardKey.character('n'),
+      FloatingKeyboardKey.character('n', alternates: ['ñ', 'ń']),
       FloatingKeyboardKey.character('m'),
       FloatingKeyboardKey.backspace(),
     ],
