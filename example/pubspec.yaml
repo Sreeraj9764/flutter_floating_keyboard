@@ -5,10 +5,12 @@ version: 0.1.0
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
-  flutter: '>=3.3.0'
+  flutter: '>=3.27.0'
 
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_localizations:
     sdk: flutter
   flutter_floating_keyboard:
     path: ../
