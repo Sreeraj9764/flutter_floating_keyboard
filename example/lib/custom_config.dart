@@ -29,9 +29,18 @@ class CustomConfigExample extends StatefulWidget {
 }
 
 class _CustomConfigExampleState extends State<CustomConfigExample> {
+  /// A custom layout built from one string per row. Shift, backspace and
+  /// the bottom row are added automatically.
+  static final _dvorak = FloatingKeyboardLayout.fromCharacters(
+    name: 'Dvorak',
+    rows: ["',.pyfgcrl", 'aoeuidhtns', ';qjkxbmwvz'],
+  );
+
   /// Pass a custom config to the controller
   final _controller = FlutterFloatingKeyboardController(
-    config: const FlutterFloatingKeyboardConfig(
+    config: FlutterFloatingKeyboardConfig(
+      // Two layouts: a 🌐 key switches between them.
+      layouts: [FloatingKeyboardLayout.english, _dvorak],
       // Custom Catppuccin-inspired theme, used for both light and dark.
       theme: FlutterFloatingKeyboardTheme(
         backgroundColor: Color(0xFF1E1E2E),

@@ -1,283 +1,519 @@
-/// Defines the QWERTY keyboard layout data for all modes.
+/// Keyboard layout model: keys, rows per mode, and the built-in layouts.
 library;
 
-import 'package:flutter/services.dart' show TextInputType;
+import 'package:flutter/services.dart' show CharacterBoundary, TextInputType;
+import 'package:flutter/widgets.dart' show Locale, immutable;
 
 /// The mode of the keyboard layout.
 enum KeyboardMode { letters, numbers, symbols }
 
 /// The type of action a key performs.
 enum KeyAction {
+  /// Inserts [FloatingKeyboardKey.value] (or its shifted value).
   character,
+
+  /// Deletes the character before the cursor, or the selection.
   backspace,
+
+  /// Toggles shift; a second tap locks caps.
   shift,
+
+  /// Inserts a space.
   space,
+
+  /// Inserts a newline or performs the field's `TextInputAction`.
   enter,
+
+  /// Switches to [FloatingKeyboardKey.modeTarget].
   modeSwitch,
+
+  /// Ends editing and hides the keyboard.
   dismiss,
+
+  /// Switches to the next layout in `FlutterFloatingKeyboardConfig.layouts`.
+  ///
+  /// Removed automatically when only one layout is configured.
+  nextLayout,
 }
 
-/// Data for a single keyboard key.
-class KeyData {
-  const KeyData({
-    required this.value,
-    this.display,
+/// A single key on the floating keyboard.
+///
+/// Use the named constructors for special keys:
+///
+/// ```dart
+/// const FloatingKeyboardKey.character('ß', shiftedValue: 'ẞ')
+/// const FloatingKeyboardKey.backspace()
+/// const FloatingKeyboardKey.modeSwitch(KeyboardMode.numbers, label: '123')
+/// ```
+@immutable
+class FloatingKeyboardKey {
+  /// Creates a key with full control over every field.
+  const FloatingKeyboardKey({
+    this.value = '',
+    this.shiftedValue,
+    this.label,
     this.flex = 1,
     this.action = KeyAction.character,
     this.modeTarget,
-  });
+  }) : assert(
+          action != KeyAction.modeSwitch || modeTarget != null,
+          'A modeSwitch key needs a modeTarget.',
+        );
 
-  /// The value to insert (for character keys).
+  /// A key that types [value], or [shiftedValue] while shift is active.
+  const FloatingKeyboardKey.character(
+    this.value, {
+    this.shiftedValue,
+    this.label,
+    this.flex = 1,
+  })  : action = KeyAction.character,
+        modeTarget = null;
+
+  /// The shift key.
+  const FloatingKeyboardKey.shift({this.label = '⇧', this.flex = 2})
+      : value = '',
+        shiftedValue = null,
+        action = KeyAction.shift,
+        modeTarget = null;
+
+  /// The backspace key. Repeats while held.
+  const FloatingKeyboardKey.backspace({this.label = '⌫', this.flex = 2})
+      : value = '',
+        shiftedValue = null,
+        action = KeyAction.backspace,
+        modeTarget = null;
+
+  /// The space bar.
+  const FloatingKeyboardKey.space({this.label = 'space', this.flex = 5})
+      : value = ' ',
+        shiftedValue = null,
+        action = KeyAction.space,
+        modeTarget = null;
+
+  /// The enter key. Its label follows the field's input action.
+  const FloatingKeyboardKey.enter({this.label = '⏎', this.flex = 2})
+      : value = '',
+        shiftedValue = null,
+        action = KeyAction.enter,
+        modeTarget = null;
+
+  /// The dismiss key.
+  const FloatingKeyboardKey.dismiss({this.label = '⌨↓', this.flex = 2})
+      : value = '',
+        shiftedValue = null,
+        action = KeyAction.dismiss,
+        modeTarget = null;
+
+  /// A key that switches to [target] mode.
+  const FloatingKeyboardKey.modeSwitch(
+    KeyboardMode target, {
+    required String this.label,
+    this.flex = 2,
+  })  : value = '',
+        shiftedValue = null,
+        action = KeyAction.modeSwitch,
+        modeTarget = target;
+
+  /// The globe key that switches to the next layout.
+  const FloatingKeyboardKey.nextLayout({this.label = '🌐', this.flex = 1})
+      : value = '',
+        shiftedValue = null,
+        action = KeyAction.nextLayout,
+        modeTarget = null;
+
+  /// The text a character key inserts.
   final String value;
 
-  /// Display label (defaults to [value] if null).
-  final String? display;
+  /// The text inserted while shift or caps lock is active.
+  ///
+  /// When null, [value] is uppercased if that keeps its length (so `ß` stays
+  /// `ß` instead of becoming `SS`).
+  final String? shiftedValue;
 
-  /// Flex weight for sizing within a row.
+  /// The text shown on the key. When null, the inserted text is shown.
+  final String? label;
+
+  /// Width of the key relative to the other keys in its row.
   final int flex;
 
-  /// The action this key performs.
+  /// What the key does.
   final KeyAction action;
 
-  /// The mode this key switches to (for [KeyAction.modeSwitch] keys).
+  /// The mode a [KeyAction.modeSwitch] key switches to.
   final KeyboardMode? modeTarget;
 
-  /// The display text shown on the key.
-  String get label => display ?? value;
-}
-
-/// Static keyboard layout definitions.
-class KeyboardLayout {
-  KeyboardLayout._();
-
-  // --- Letters Mode (QWERTY) ---
-
-  static const List<List<KeyData>> letterRows = [
-    // Row 1
-    [
-      KeyData(value: 'q'),
-      KeyData(value: 'w'),
-      KeyData(value: 'e'),
-      KeyData(value: 'r'),
-      KeyData(value: 't'),
-      KeyData(value: 'y'),
-      KeyData(value: 'u'),
-      KeyData(value: 'i'),
-      KeyData(value: 'o'),
-      KeyData(value: 'p'),
-    ],
-    // Row 2
-    [
-      KeyData(value: 'a'),
-      KeyData(value: 's'),
-      KeyData(value: 'd'),
-      KeyData(value: 'f'),
-      KeyData(value: 'g'),
-      KeyData(value: 'h'),
-      KeyData(value: 'j'),
-      KeyData(value: 'k'),
-      KeyData(value: 'l'),
-    ],
-    // Row 3 (with shift and backspace)
-    [
-      KeyData(value: '', display: '⇧', flex: 2, action: KeyAction.shift),
-      KeyData(value: 'z'),
-      KeyData(value: 'x'),
-      KeyData(value: 'c'),
-      KeyData(value: 'v'),
-      KeyData(value: 'b'),
-      KeyData(value: 'n'),
-      KeyData(value: 'm'),
-      KeyData(value: '', display: '⌫', flex: 2, action: KeyAction.backspace),
-    ],
-    // Row 4 (bottom)
-    [
-      KeyData(
-        value: '',
-        display: '123',
-        flex: 2,
-        action: KeyAction.modeSwitch,
-        modeTarget: KeyboardMode.numbers,
-      ),
-      KeyData(value: ','),
-      KeyData(value: ' ', display: 'space', flex: 5, action: KeyAction.space),
-      KeyData(value: '.'),
-      KeyData(value: '', display: '⏎', flex: 2, action: KeyAction.enter),
-      KeyData(value: '', display: '⌨↓', flex: 2, action: KeyAction.dismiss),
-    ],
-  ];
-
-  /// Letters layout adapted to the focused field's [inputType]: email
-  /// fields get an `@` key and URL fields get `/` and `.com` keys.
-  static List<List<KeyData>> lettersFor(TextInputType? inputType) {
-    final typeIndex = inputType?.index;
-    if (typeIndex == TextInputType.emailAddress.index) return emailLetterRows;
-    if (typeIndex == TextInputType.url.index) return urlLetterRows;
-    return letterRows;
+  /// The text this key inserts while shift is active.
+  String get effectiveShiftedValue {
+    final shifted = shiftedValue;
+    if (shifted != null) return shifted;
+    final upper = value.toUpperCase();
+    return upper.length == value.length ? upper : value;
   }
 
-  /// Letters layout for email fields.
-  static final List<List<KeyData>> emailLetterRows = [
-    ...letterRows.take(3),
-    const [
-      KeyData(
-        value: '',
-        display: '123',
-        flex: 2,
-        action: KeyAction.modeSwitch,
-        modeTarget: KeyboardMode.numbers,
-      ),
-      KeyData(value: '@'),
-      KeyData(value: ' ', display: 'space', flex: 5, action: KeyAction.space),
-      KeyData(value: '.'),
-      KeyData(value: '', display: '⏎', flex: 2, action: KeyAction.enter),
-      KeyData(value: '', display: '⌨↓', flex: 2, action: KeyAction.dismiss),
+  /// The text inserted for the given shift state.
+  String valueFor({required bool shifted}) =>
+      shifted ? effectiveShiftedValue : value;
+
+  /// The text shown on the key for the given shift state.
+  ///
+  /// Uses [label] when set, otherwise the inserted text for character keys
+  /// and a standard glyph for special keys.
+  String labelFor({required bool shifted}) {
+    final custom = label;
+    if (custom != null) return custom;
+    switch (action) {
+      case KeyAction.character:
+        return valueFor(shifted: shifted);
+      case KeyAction.backspace:
+        return '⌫';
+      case KeyAction.shift:
+        return '⇧';
+      case KeyAction.space:
+        return 'space';
+      case KeyAction.enter:
+        return '⏎';
+      case KeyAction.dismiss:
+        return '⌨↓';
+      case KeyAction.nextLayout:
+        return '🌐';
+      case KeyAction.modeSwitch:
+        switch (modeTarget) {
+          case KeyboardMode.numbers:
+            return '123';
+          case KeyboardMode.symbols:
+            return '#+=';
+          case KeyboardMode.letters:
+          case null:
+            return 'ABC';
+        }
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is FloatingKeyboardKey &&
+      other.value == value &&
+      other.shiftedValue == shiftedValue &&
+      other.label == label &&
+      other.flex == flex &&
+      other.action == action &&
+      other.modeTarget == modeTarget;
+
+  @override
+  int get hashCode =>
+      Object.hash(value, shiftedValue, label, flex, action, modeTarget);
+
+  @override
+  String toString() => 'FloatingKeyboardKey($action, ${label ?? value})';
+}
+
+/// A complete keyboard layout: the rows for letters, numbers and symbols
+/// modes, plus optional letter rows for email and URL fields.
+///
+/// Use a built-in layout such as [english], build one from strings with
+/// [FloatingKeyboardLayout.fromCharacters], or pass every row yourself.
+/// Configure layouts with `FlutterFloatingKeyboardConfig.layouts`; with more
+/// than one, a 🌐 key switches between them.
+@immutable
+class FloatingKeyboardLayout {
+  /// Creates a layout from explicit rows.
+  ///
+  /// The last row of each mode is usually the bottom row (mode switch,
+  /// space, enter...). Keys whose action is unavailable — a mode that is
+  /// disabled, or [KeyAction.nextLayout] with a single layout — are removed
+  /// automatically.
+  const FloatingKeyboardLayout({
+    required this.name,
+    this.locale,
+    required this.letters,
+    this.numbers = defaultNumberRows,
+    this.symbols = defaultSymbolRows,
+    this.emailLetters,
+    this.urlLetters,
+  });
+
+  /// Builds a layout from one string per letter row.
+  ///
+  /// Keys in a row are separated by spaces. A row without spaces has one
+  /// key per character, so `'qwertyuiop'` and `'q w e r t y u i o p'` are
+  /// the same. Use spaces for keys that type more than one character.
+  ///
+  /// Shift is added to the start of the last row and backspace to its end.
+  /// The standard bottom row is added below, with an `@` key for email
+  /// fields and `/` and `.com` keys for URL fields.
+  ///
+  /// ```dart
+  /// final dvorak = FloatingKeyboardLayout.fromCharacters(
+  ///   name: 'Dvorak',
+  ///   rows: ["',.pyfgcrl", 'aoeuidhtns', ';qjkxbmwvz'],
+  /// );
+  /// ```
+  factory FloatingKeyboardLayout.fromCharacters({
+    required String name,
+    Locale? locale,
+    required List<String> rows,
+    Map<String, String> shiftedValues = const {},
+    List<List<FloatingKeyboardKey>> numbers = defaultNumberRows,
+    List<List<FloatingKeyboardKey>> symbols = defaultSymbolRows,
+  }) {
+    assert(rows.isNotEmpty, 'A layout needs at least one row.');
+    final characterRows = [
+      for (final row in rows)
+        [
+          for (final char in _splitKeys(row))
+            FloatingKeyboardKey.character(
+              char,
+              shiftedValue: shiftedValues[char],
+            ),
+        ],
+    ];
+    characterRows.last = [
+      const FloatingKeyboardKey.shift(),
+      ...characterRows.last,
+      const FloatingKeyboardKey.backspace(),
+    ];
+    return FloatingKeyboardLayout(
+      name: name,
+      locale: locale,
+      letters: [...characterRows, _lettersBottomRow],
+      emailLetters: [...characterRows, _emailBottomRow],
+      urlLetters: [...characterRows, _urlBottomRow],
+      numbers: numbers,
+      symbols: symbols,
+    );
+  }
+
+  /// Name shown on the space bar when more than one layout is configured.
+  final String name;
+
+  /// The language this layout is for, if any.
+  final Locale? locale;
+
+  /// Rows for [KeyboardMode.letters].
+  final List<List<FloatingKeyboardKey>> letters;
+
+  /// Rows for [KeyboardMode.numbers].
+  final List<List<FloatingKeyboardKey>> numbers;
+
+  /// Rows for [KeyboardMode.symbols].
+  final List<List<FloatingKeyboardKey>> symbols;
+
+  /// Letter rows for email fields. Falls back to [letters] when null.
+  final List<List<FloatingKeyboardKey>>? emailLetters;
+
+  /// Letter rows for URL fields. Falls back to [letters] when null.
+  final List<List<FloatingKeyboardKey>>? urlLetters;
+
+  /// The rows to show for [mode], adapted to the focused field's
+  /// [inputType] in letters mode.
+  List<List<FloatingKeyboardKey>> rowsFor(
+    KeyboardMode mode, {
+    TextInputType? inputType,
+  }) {
+    switch (mode) {
+      case KeyboardMode.letters:
+        final typeIndex = inputType?.index;
+        if (typeIndex == TextInputType.emailAddress.index) {
+          return emailLetters ?? letters;
+        }
+        if (typeIndex == TextInputType.url.index) {
+          return urlLetters ?? letters;
+        }
+        return letters;
+      case KeyboardMode.numbers:
+        return numbers;
+      case KeyboardMode.symbols:
+        return symbols;
+    }
+  }
+
+  @override
+  String toString() => 'FloatingKeyboardLayout($name)';
+
+  static List<String> _splitKeys(String row) {
+    final trimmed = row.trim();
+    if (trimmed.isEmpty) return const [];
+    if (trimmed.contains(RegExp(r'\s'))) {
+      return trimmed.split(RegExp(r'\s+'));
+    }
+    // One key per grapheme, so combined characters stay together.
+    final boundary = CharacterBoundary(trimmed);
+    final keys = <String>[];
+    var start = 0;
+    while (start < trimmed.length) {
+      final end = boundary.getTrailingTextBoundaryAt(start) ?? trimmed.length;
+      keys.add(trimmed.substring(start, end));
+      start = end;
+    }
+    return keys;
+  }
+
+  // --- Built-in layouts ---
+
+  /// English QWERTY layout.
+  static const FloatingKeyboardLayout english = FloatingKeyboardLayout(
+    name: 'English',
+    locale: Locale('en'),
+    letters: [..._englishCharacterRows, _lettersBottomRow],
+    emailLetters: [..._englishCharacterRows, _emailBottomRow],
+    urlLetters: [..._englishCharacterRows, _urlBottomRow],
+  );
+
+  static const List<List<FloatingKeyboardKey>> _englishCharacterRows = [
+    [
+      FloatingKeyboardKey.character('q'),
+      FloatingKeyboardKey.character('w'),
+      FloatingKeyboardKey.character('e'),
+      FloatingKeyboardKey.character('r'),
+      FloatingKeyboardKey.character('t'),
+      FloatingKeyboardKey.character('y'),
+      FloatingKeyboardKey.character('u'),
+      FloatingKeyboardKey.character('i'),
+      FloatingKeyboardKey.character('o'),
+      FloatingKeyboardKey.character('p'),
+    ],
+    [
+      FloatingKeyboardKey.character('a'),
+      FloatingKeyboardKey.character('s'),
+      FloatingKeyboardKey.character('d'),
+      FloatingKeyboardKey.character('f'),
+      FloatingKeyboardKey.character('g'),
+      FloatingKeyboardKey.character('h'),
+      FloatingKeyboardKey.character('j'),
+      FloatingKeyboardKey.character('k'),
+      FloatingKeyboardKey.character('l'),
+    ],
+    [
+      FloatingKeyboardKey.shift(),
+      FloatingKeyboardKey.character('z'),
+      FloatingKeyboardKey.character('x'),
+      FloatingKeyboardKey.character('c'),
+      FloatingKeyboardKey.character('v'),
+      FloatingKeyboardKey.character('b'),
+      FloatingKeyboardKey.character('n'),
+      FloatingKeyboardKey.character('m'),
+      FloatingKeyboardKey.backspace(),
     ],
   ];
 
-  /// Letters layout for URL fields.
-  static final List<List<KeyData>> urlLetterRows = [
-    ...letterRows.take(3),
-    const [
-      KeyData(
-        value: '',
-        display: '123',
-        flex: 2,
-        action: KeyAction.modeSwitch,
-        modeTarget: KeyboardMode.numbers,
-      ),
-      KeyData(value: '/'),
-      KeyData(value: ' ', display: 'space', flex: 3, action: KeyAction.space),
-      KeyData(value: '.'),
-      KeyData(value: '.com', flex: 2),
-      KeyData(value: '', display: '⏎', flex: 2, action: KeyAction.enter),
-      KeyData(value: '', display: '⌨↓', flex: 2, action: KeyAction.dismiss),
-    ],
+  // --- Shared rows ---
+
+  static const List<FloatingKeyboardKey> _lettersBottomRow = [
+    FloatingKeyboardKey.modeSwitch(KeyboardMode.numbers, label: '123'),
+    FloatingKeyboardKey.nextLayout(),
+    FloatingKeyboardKey.character(','),
+    FloatingKeyboardKey.space(),
+    FloatingKeyboardKey.character('.'),
+    FloatingKeyboardKey.enter(),
+    FloatingKeyboardKey.dismiss(),
   ];
 
-  // --- Numbers Mode ---
-
-  static const List<List<KeyData>> numberRows = [
-    // Row 1
-    [
-      KeyData(value: '1'),
-      KeyData(value: '2'),
-      KeyData(value: '3'),
-      KeyData(value: '4'),
-      KeyData(value: '5'),
-      KeyData(value: '6'),
-      KeyData(value: '7'),
-      KeyData(value: '8'),
-      KeyData(value: '9'),
-      KeyData(value: '0'),
-    ],
-    // Row 2
-    [
-      KeyData(value: '-'),
-      KeyData(value: '/'),
-      KeyData(value: ':'),
-      KeyData(value: ';'),
-      KeyData(value: '('),
-      KeyData(value: ')'),
-      KeyData(value: '\$'),
-      KeyData(value: '&'),
-      KeyData(value: '@'),
-      KeyData(value: '"'),
-    ],
-    // Row 3
-    [
-      KeyData(
-        value: '',
-        display: '#+=',
-        flex: 2,
-        action: KeyAction.modeSwitch,
-        modeTarget: KeyboardMode.symbols,
-      ),
-      KeyData(value: '.'),
-      KeyData(value: ','),
-      KeyData(value: '?'),
-      KeyData(value: '!'),
-      KeyData(value: "'"),
-      KeyData(value: '%'),
-      KeyData(value: '', display: '⌫', flex: 2, action: KeyAction.backspace),
-    ],
-    // Row 4 (bottom)
-    [
-      KeyData(
-        value: '',
-        display: 'ABC',
-        flex: 2,
-        action: KeyAction.modeSwitch,
-        modeTarget: KeyboardMode.letters,
-      ),
-      KeyData(value: ','),
-      KeyData(value: ' ', display: 'space', flex: 5, action: KeyAction.space),
-      KeyData(value: '.'),
-      KeyData(value: '', display: '⏎', flex: 2, action: KeyAction.enter),
-      KeyData(value: '', display: '⌨↓', flex: 2, action: KeyAction.dismiss),
-    ],
+  static const List<FloatingKeyboardKey> _emailBottomRow = [
+    FloatingKeyboardKey.modeSwitch(KeyboardMode.numbers, label: '123'),
+    FloatingKeyboardKey.nextLayout(),
+    FloatingKeyboardKey.character('@'),
+    FloatingKeyboardKey.space(),
+    FloatingKeyboardKey.character('.'),
+    FloatingKeyboardKey.enter(),
+    FloatingKeyboardKey.dismiss(),
   ];
 
-  // --- Symbols Mode ---
+  static const List<FloatingKeyboardKey> _urlBottomRow = [
+    FloatingKeyboardKey.modeSwitch(KeyboardMode.numbers, label: '123'),
+    FloatingKeyboardKey.nextLayout(),
+    FloatingKeyboardKey.character('/'),
+    FloatingKeyboardKey.space(flex: 3),
+    FloatingKeyboardKey.character('.'),
+    FloatingKeyboardKey.character('.com', shiftedValue: '.com', flex: 2),
+    FloatingKeyboardKey.enter(),
+    FloatingKeyboardKey.dismiss(),
+  ];
 
-  static const List<List<KeyData>> symbolRows = [
-    // Row 1
+  static const List<FloatingKeyboardKey> _otherModesBottomRow = [
+    FloatingKeyboardKey.modeSwitch(KeyboardMode.letters, label: 'ABC'),
+    FloatingKeyboardKey.nextLayout(),
+    FloatingKeyboardKey.character(','),
+    FloatingKeyboardKey.space(),
+    FloatingKeyboardKey.character('.'),
+    FloatingKeyboardKey.enter(),
+    FloatingKeyboardKey.dismiss(),
+  ];
+
+  /// The default numbers-mode rows, shared by the built-in layouts.
+  static const List<List<FloatingKeyboardKey>> defaultNumberRows = [
     [
-      KeyData(value: '['),
-      KeyData(value: ']'),
-      KeyData(value: '{'),
-      KeyData(value: '}'),
-      KeyData(value: '#'),
-      KeyData(value: '%'),
-      KeyData(value: '^'),
-      KeyData(value: '*'),
-      KeyData(value: '+'),
-      KeyData(value: '='),
+      FloatingKeyboardKey.character('1'),
+      FloatingKeyboardKey.character('2'),
+      FloatingKeyboardKey.character('3'),
+      FloatingKeyboardKey.character('4'),
+      FloatingKeyboardKey.character('5'),
+      FloatingKeyboardKey.character('6'),
+      FloatingKeyboardKey.character('7'),
+      FloatingKeyboardKey.character('8'),
+      FloatingKeyboardKey.character('9'),
+      FloatingKeyboardKey.character('0'),
     ],
-    // Row 2
     [
-      KeyData(value: '_'),
-      KeyData(value: '\\'),
-      KeyData(value: '|'),
-      KeyData(value: '~'),
-      KeyData(value: '<'),
-      KeyData(value: '>'),
-      KeyData(value: '€'),
-      KeyData(value: '£'),
-      KeyData(value: '¥'),
-      KeyData(value: '•'),
+      FloatingKeyboardKey.character('-'),
+      FloatingKeyboardKey.character('/'),
+      FloatingKeyboardKey.character(':'),
+      FloatingKeyboardKey.character(';'),
+      FloatingKeyboardKey.character('('),
+      FloatingKeyboardKey.character(')'),
+      FloatingKeyboardKey.character('\$'),
+      FloatingKeyboardKey.character('&'),
+      FloatingKeyboardKey.character('@'),
+      FloatingKeyboardKey.character('"'),
     ],
-    // Row 3
     [
-      KeyData(
-        value: '',
-        display: '123',
-        flex: 2,
-        action: KeyAction.modeSwitch,
-        modeTarget: KeyboardMode.numbers,
-      ),
-      KeyData(value: '.'),
-      KeyData(value: ','),
-      KeyData(value: '?'),
-      KeyData(value: '!'),
-      KeyData(value: "'"),
-      KeyData(value: '`'),
-      KeyData(value: '', display: '⌫', flex: 2, action: KeyAction.backspace),
+      FloatingKeyboardKey.modeSwitch(KeyboardMode.symbols, label: '#+='),
+      FloatingKeyboardKey.character('.'),
+      FloatingKeyboardKey.character(','),
+      FloatingKeyboardKey.character('?'),
+      FloatingKeyboardKey.character('!'),
+      FloatingKeyboardKey.character("'"),
+      FloatingKeyboardKey.character('%'),
+      FloatingKeyboardKey.backspace(),
     ],
-    // Row 4 (bottom)
+    _otherModesBottomRow,
+  ];
+
+  /// The default symbols-mode rows, shared by the built-in layouts.
+  static const List<List<FloatingKeyboardKey>> defaultSymbolRows = [
     [
-      KeyData(
-        value: '',
-        display: 'ABC',
-        flex: 2,
-        action: KeyAction.modeSwitch,
-        modeTarget: KeyboardMode.letters,
-      ),
-      KeyData(value: ','),
-      KeyData(value: ' ', display: 'space', flex: 5, action: KeyAction.space),
-      KeyData(value: '.'),
-      KeyData(value: '', display: '⏎', flex: 2, action: KeyAction.enter),
-      KeyData(value: '', display: '⌨↓', flex: 2, action: KeyAction.dismiss),
+      FloatingKeyboardKey.character('['),
+      FloatingKeyboardKey.character(']'),
+      FloatingKeyboardKey.character('{'),
+      FloatingKeyboardKey.character('}'),
+      FloatingKeyboardKey.character('#'),
+      FloatingKeyboardKey.character('%'),
+      FloatingKeyboardKey.character('^'),
+      FloatingKeyboardKey.character('*'),
+      FloatingKeyboardKey.character('+'),
+      FloatingKeyboardKey.character('='),
     ],
+    [
+      FloatingKeyboardKey.character('_'),
+      FloatingKeyboardKey.character('\\'),
+      FloatingKeyboardKey.character('|'),
+      FloatingKeyboardKey.character('~'),
+      FloatingKeyboardKey.character('<'),
+      FloatingKeyboardKey.character('>'),
+      FloatingKeyboardKey.character('€'),
+      FloatingKeyboardKey.character('£'),
+      FloatingKeyboardKey.character('¥'),
+      FloatingKeyboardKey.character('•'),
+    ],
+    [
+      FloatingKeyboardKey.modeSwitch(KeyboardMode.numbers, label: '123'),
+      FloatingKeyboardKey.character('.'),
+      FloatingKeyboardKey.character(','),
+      FloatingKeyboardKey.character('?'),
+      FloatingKeyboardKey.character('!'),
+      FloatingKeyboardKey.character("'"),
+      FloatingKeyboardKey.character('`'),
+      FloatingKeyboardKey.backspace(),
+    ],
+    _otherModesBottomRow,
   ];
 }

@@ -294,6 +294,7 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
         controller.isCapsLock,
         controller.currentInputType,
         controller.isObscureText,
+        controller.layoutIndex,
       ]),
       builder: (context, _) {
         final mode = controller.keyboardMode.value;
@@ -301,16 +302,16 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
         final capsLock = controller.isCapsLock.value;
         // Never magnify what the user types into a password field.
         final preview = showPreview && !controller.isObscureText.value;
-        final rows = _getRowsForMode(mode, controller.currentInputType.value);
+        final rows = _rowsFor(mode, controller.currentInputType.value);
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: rows.map((row) {
             return Padding(
               padding: EdgeInsets.symmetric(vertical: config.rowSpacing / 2),
               child: Row(
-                children: row.map((keyData) {
+                children: row.map((key) {
                   return _buildKey(
-                    keyData,
+                    key,
                     shiftActive || capsLock,
                     capsLock,
                     theme,
@@ -325,41 +326,45 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
     );
   }
 
-  List<List<KeyData>> _getRowsForMode(
+  bool get _hasMultipleLayouts => config.layouts.length > 1;
+
+  List<List<FloatingKeyboardKey>> _rowsFor(
     KeyboardMode mode,
     TextInputType? inputType,
   ) {
-    final List<List<KeyData>> rows;
-    switch (mode) {
-      case KeyboardMode.letters:
-        rows = KeyboardLayout.lettersFor(inputType);
-        break;
-      case KeyboardMode.numbers:
-        rows = KeyboardLayout.numberRows;
-        break;
-      case KeyboardMode.symbols:
-        rows = KeyboardLayout.symbolRows;
-        break;
-    }
-    return _filterDisabledModeKeys(rows);
+    final rows = controller.currentLayout.rowsFor(mode, inputType: inputType);
+    return _removeUnavailableKeys(rows);
   }
 
-  /// Removes mode-switch keys whose target mode is disabled in the config.
-  List<List<KeyData>> _filterDisabledModeKeys(List<List<KeyData>> rows) {
-    if (config.enableNumberMode && config.enableSymbolMode) return rows;
+  /// Removes keys whose action is unavailable: mode-switch keys for disabled
+  /// modes, and the layout key when there is only one layout.
+  List<List<FloatingKeyboardKey>> _removeUnavailableKeys(
+    List<List<FloatingKeyboardKey>> rows,
+  ) {
+    if (config.enableNumberMode &&
+        config.enableSymbolMode &&
+        _hasMultipleLayouts) {
+      return rows;
+    }
     return rows
         .map(
           (row) => row.where((key) {
-            if (key.action != KeyAction.modeSwitch) return true;
-            switch (key.modeTarget) {
-              case KeyboardMode.numbers:
-                // The "123" key still acts as a gateway to symbols when
-                // only symbols are enabled.
-                return config.enableNumberMode || config.enableSymbolMode;
-              case KeyboardMode.symbols:
-                return config.enableSymbolMode;
-              case KeyboardMode.letters:
-              case null:
+            switch (key.action) {
+              case KeyAction.nextLayout:
+                return _hasMultipleLayouts;
+              case KeyAction.modeSwitch:
+                switch (key.modeTarget) {
+                  case KeyboardMode.numbers:
+                    // The "123" key still acts as a gateway to symbols when
+                    // only symbols are enabled.
+                    return config.enableNumberMode || config.enableSymbolMode;
+                  case KeyboardMode.symbols:
+                    return config.enableSymbolMode;
+                  case KeyboardMode.letters:
+                  case null:
+                    return true;
+                }
+              default:
                 return true;
             }
           }).toList(),
@@ -368,31 +373,31 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
   }
 
   Widget _buildKey(
-    KeyData keyData,
+    FloatingKeyboardKey key,
     bool isUppercase,
     bool isCapsLock,
     FlutterFloatingKeyboardTheme theme,
     bool showPreview,
   ) {
-    final label = _getKeyLabel(keyData, isUppercase);
+    final label = key.labelFor(shifted: isUppercase);
 
-    switch (keyData.action) {
+    switch (key.action) {
       case KeyAction.character:
         return KeyboardKeyWidget(
           label: label,
-          flex: keyData.flex,
+          flex: key.flex,
           config: config,
           theme: theme,
           showPreview: showPreview,
           previewNotifier: _preview,
           previewCoordinateKey: _bodyStackKey,
-          onPressed: () => controller.onKey(keyData.value),
+          onPressed: () => controller.onKeyPressed(key),
         );
 
       case KeyAction.backspace:
         return KeyboardKeyWidget(
           label: label,
-          flex: keyData.flex,
+          flex: key.flex,
           isSpecial: true,
           enableRepeat: true,
           config: config,
@@ -404,7 +409,7 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
       case KeyAction.shift:
         return KeyboardKeyWidget(
           label: isCapsLock ? '⇪' : label,
-          flex: keyData.flex,
+          flex: key.flex,
           isSpecial: true,
           isActive: isUppercase,
           config: config,
@@ -414,9 +419,13 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
         );
 
       case KeyAction.space:
+        // Like the system keyboard, name the layout on the space bar when
+        // the user can switch layouts.
+        final spaceLabel =
+            _hasMultipleLayouts ? controller.currentLayout.name : label;
         return KeyboardKeyWidget(
-          label: label,
-          flex: keyData.flex,
+          label: spaceLabel,
+          flex: key.flex,
           config: config,
           theme: theme,
           semanticLabel: 'Space',
@@ -424,37 +433,53 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
         );
 
       case KeyAction.enter:
-        return _buildEnterKey(keyData, theme);
+        return _buildEnterKey(key, label, theme);
 
       case KeyAction.modeSwitch:
-        return _buildModeSwitchKey(keyData, label, theme);
+        return _buildModeSwitchKey(key, label, theme);
 
       case KeyAction.dismiss:
         return KeyboardKeyWidget(
           label: label,
-          flex: keyData.flex,
+          flex: key.flex,
           isSpecial: true,
           config: config,
           theme: theme,
           semanticLabel: 'Dismiss keyboard',
           onPressed: controller.onDismiss,
         );
+
+      case KeyAction.nextLayout:
+        return KeyboardKeyWidget(
+          label: label,
+          flex: key.flex,
+          isSpecial: true,
+          config: config,
+          theme: theme,
+          semanticLabel: 'Next keyboard layout',
+          onPressed: controller.onNextLayout,
+        );
     }
   }
 
   /// Enter key whose label follows the focused field's [TextInputAction].
-  Widget _buildEnterKey(KeyData keyData, FlutterFloatingKeyboardTheme theme) {
+  Widget _buildEnterKey(
+    FloatingKeyboardKey key,
+    String defaultLabel,
+    FlutterFloatingKeyboardTheme theme,
+  ) {
     return ValueListenableBuilder<TextInputAction?>(
       valueListenable: controller.currentInputAction,
       builder: (context, action, _) {
-        final label = _enterLabelForAction(action) ?? keyData.label;
+        final actionLabel = _enterLabelForAction(action);
+        final label = actionLabel ?? defaultLabel;
         return KeyboardKeyWidget(
           label: label,
-          flex: keyData.flex,
+          flex: key.flex,
           isSpecial: true,
           config: config,
           theme: theme,
-          semanticLabel: label == keyData.label ? 'Enter' : label,
+          semanticLabel: actionLabel ?? 'Enter',
           onPressed: controller.onEnter,
         );
       },
@@ -483,11 +508,11 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
   }
 
   Widget _buildModeSwitchKey(
-    KeyData keyData,
+    FloatingKeyboardKey key,
     String label,
     FlutterFloatingKeyboardTheme theme,
   ) {
-    var target = keyData.modeTarget;
+    var target = key.modeTarget;
     var effectiveLabel = label;
     // When numbers are disabled but symbols are enabled, the letters-mode
     // "123" key becomes a symbols key.
@@ -504,23 +529,13 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
     };
     return KeyboardKeyWidget(
       label: effectiveLabel,
-      flex: keyData.flex,
+      flex: key.flex,
       isSpecial: true,
       config: config,
       theme: theme,
       semanticLabel: 'Switch to $semanticTarget',
       onPressed: () => controller.onModeSwitch(target),
     );
-  }
-
-  String _getKeyLabel(KeyData keyData, bool isUppercase) {
-    if (keyData.display != null) return keyData.display!;
-    if (isUppercase &&
-        keyData.action == KeyAction.character &&
-        keyData.value.length == 1) {
-      return keyData.value.toUpperCase();
-    }
-    return keyData.value;
   }
 }
 

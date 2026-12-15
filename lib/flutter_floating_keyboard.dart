@@ -29,7 +29,9 @@ library;
 
 export 'src/flutter_floating_keyboard.dart' show FlutterFloatingKeyboard;
 export 'src/flutter_floating_keyboard_controller.dart'
-    show FlutterFloatingKeyboardController, KeyboardMode;
+    show FlutterFloatingKeyboardController;
+export 'src/keyboard_layout.dart'
+    show FloatingKeyboardKey, FloatingKeyboardLayout, KeyAction, KeyboardMode;
 export 'src/flutter_floating_keyboard_overlay.dart'
     show FlutterFloatingKeyboardOverlay;
 export 'src/keyboard_config.dart' show FlutterFloatingKeyboardConfig;

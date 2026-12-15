@@ -47,6 +47,8 @@ Future<void> focusField(WidgetTester tester, Finder field) async {
 }
 
 void main() {
+  layoutTests();
+
   testWidgets('typing inserts characters into the focused field', (
     tester,
   ) async {
@@ -311,5 +313,232 @@ void main() {
         400,
       );
     });
+  });
+}
+
+void layoutTests() {
+  final dvorak = FloatingKeyboardLayout.fromCharacters(
+    name: 'Dvorak',
+    rows: ["',.pyfgcrl", 'aoeuidhtns', ';qjkxbmwvz'],
+  );
+
+  group('FloatingKeyboardLayout.fromCharacters', () {
+    test('splits rows into keys and adds shift, backspace and bottom row', () {
+      final layout = FloatingKeyboardLayout.fromCharacters(
+        name: 'Test',
+        rows: ['abc', 'd e f'],
+      );
+      final letters = layout.rowsFor(KeyboardMode.letters);
+      expect(letters, hasLength(3));
+      expect(letters[0].map((k) => k.value), ['a', 'b', 'c']);
+      expect(letters[1].first.action, KeyAction.shift);
+      expect(letters[1].last.action, KeyAction.backspace);
+      expect(letters[1].map((k) => k.value).where((v) => v.isNotEmpty), [
+        'd',
+        'e',
+        'f',
+      ]);
+      expect(letters[2].any((k) => k.action == KeyAction.space), isTrue);
+    });
+
+    test('keeps combined characters together and allows multi-char keys', () {
+      final layout = FloatingKeyboardLayout.fromCharacters(
+        name: 'Test',
+        rows: ['ने कि', 'éá'],
+      );
+      final letters = layout.rowsFor(KeyboardMode.letters);
+      expect(letters[0].map((k) => k.value), ['ने', 'कि']);
+      // 'é' (precomposed) and 'á' (a + combining accent) are one key each.
+      expect(
+        letters[1].where((k) => k.action == KeyAction.character),
+        hasLength(2),
+      );
+    });
+
+    test('adapts the bottom row to email and URL fields', () {
+      List<String> bottom(TextInputType type) => dvorak
+          .rowsFor(KeyboardMode.letters, inputType: type)
+          .last
+          .map((k) => k.value)
+          .toList();
+      expect(bottom(TextInputType.emailAddress), contains('@'));
+      expect(bottom(TextInputType.url), containsAll(['/', '.com']));
+      expect(bottom(TextInputType.text), contains(','));
+    });
+
+    test('custom layouts without email rows fall back to letters', () {
+      const layout = FloatingKeyboardLayout(
+        name: 'Minimal',
+        letters: [
+          [FloatingKeyboardKey.character('x')],
+        ],
+      );
+      expect(
+        layout.rowsFor(
+          KeyboardMode.letters,
+          inputType: TextInputType.emailAddress,
+        ),
+        same(layout.letters),
+      );
+    });
+  });
+
+  group('FloatingKeyboardKey', () {
+    test('shifted value defaults to uppercase only when length is kept', () {
+      expect(
+        const FloatingKeyboardKey.character('a').valueFor(shifted: true),
+        'A',
+      );
+      expect(
+        const FloatingKeyboardKey.character('ß').valueFor(shifted: true),
+        'ß',
+      );
+      expect(
+        const FloatingKeyboardKey.character(
+          'ß',
+          shiftedValue: 'ẞ',
+        ).valueFor(shifted: true),
+        'ẞ',
+      );
+    });
+
+    test('special keys have standard labels', () {
+      expect(
+          const FloatingKeyboardKey.backspace().labelFor(shifted: false), '⌫');
+      expect(
+        const FloatingKeyboardKey(
+          action: KeyAction.modeSwitch,
+          modeTarget: KeyboardMode.symbols,
+        ).labelFor(shifted: false),
+        '#+=',
+      );
+    });
+  });
+
+  testWidgets('types with a custom layout and its shifted values', (
+    tester,
+  ) async {
+    final text = TextEditingController();
+    await pumpKeyboardApp(
+      tester,
+      fields: [TextField(controller: text)],
+      overlayConfig: FlutterFloatingKeyboardConfig(
+        layouts: [
+          FloatingKeyboardLayout.fromCharacters(
+            name: 'German-ish',
+            rows: ['qwertzuiopü', 'asdfghjklß'],
+            shiftedValues: const {'ß': 'ẞ'},
+          ),
+        ],
+      ),
+    );
+    await focusField(tester, find.byType(TextField));
+
+    // A single layout has no globe key and keeps the plain space label.
+    expect(keyFinder('🌐'), findsNothing);
+    expect(keyFinder('space'), findsOneWidget);
+
+    await tapKey(tester, 'z');
+    await tapKey(tester, '⇧');
+    await tapKey(tester, 'ẞ');
+    await tapKey(tester, 'ü');
+    expect(text.text, 'zẞü');
+  });
+
+  testWidgets('globe key cycles layouts and names them on the space bar', (
+    tester,
+  ) async {
+    final text = TextEditingController();
+    final controller = await pumpKeyboardApp(
+      tester,
+      fields: [TextField(controller: text)],
+      overlayConfig: FlutterFloatingKeyboardConfig(
+        layouts: [FloatingKeyboardLayout.english, dvorak],
+      ),
+    );
+    await focusField(tester, find.byType(TextField));
+
+    expect(keyFinder('English'), findsOneWidget);
+    expect(keyFinder('q'), findsOneWidget);
+    await tapKey(tester, 'q');
+
+    await tapKey(tester, '🌐');
+    expect(controller.currentLayout, same(dvorak));
+    expect(keyFinder('Dvorak'), findsOneWidget);
+    await tapKey(tester, 'p');
+    await tapKey(tester, 'Dvorak');
+    expect(text.text, 'qp ');
+
+    // Numbers mode keeps the globe key too.
+    await tapKey(tester, '123');
+    await tapKey(tester, '🌐');
+    expect(controller.currentLayout, same(FloatingKeyboardLayout.english));
+  });
+
+  testWidgets('README PIN pad layout works for number fields', (
+    tester,
+  ) async {
+    const pinRows = [
+      [
+        FloatingKeyboardKey.character('1'),
+        FloatingKeyboardKey.character('2'),
+        FloatingKeyboardKey.character('3'),
+      ],
+      [
+        FloatingKeyboardKey.character('4'),
+        FloatingKeyboardKey.character('5'),
+        FloatingKeyboardKey.character('6'),
+      ],
+      [
+        FloatingKeyboardKey.character('7'),
+        FloatingKeyboardKey.character('8'),
+        FloatingKeyboardKey.character('9'),
+      ],
+      [
+        FloatingKeyboardKey.backspace(flex: 1),
+        FloatingKeyboardKey.character('0'),
+        FloatingKeyboardKey.enter(flex: 1),
+      ],
+    ];
+    const pinPad = FloatingKeyboardLayout(
+      name: 'PIN',
+      letters: pinRows,
+      numbers: pinRows,
+    );
+    final text = TextEditingController();
+    await pumpKeyboardApp(
+      tester,
+      fields: [
+        TextField(controller: text, keyboardType: TextInputType.number),
+      ],
+      overlayConfig: const FlutterFloatingKeyboardConfig(layouts: [pinPad]),
+    );
+    await focusField(tester, find.byType(TextField));
+
+    expect(keyFinder('q'), findsNothing);
+    await tapKey(tester, '1');
+    await tapKey(tester, '0');
+    await tapKey(tester, '9');
+    await tapKey(tester, '⌫');
+    expect(text.text, '10');
+  });
+
+  test('config changes keep the layout index valid', () {
+    final controller = FlutterFloatingKeyboardController(
+      config: FlutterFloatingKeyboardConfig(
+        layouts: [FloatingKeyboardLayout.english, dvorak],
+      ),
+    );
+    addTearDown(controller.dispose);
+    controller.selectLayout(1);
+    expect(controller.currentLayout, same(dvorak));
+    expect(() => controller.selectLayout(2), throwsRangeError);
+
+    controller.config = const FlutterFloatingKeyboardConfig();
+    expect(controller.layoutIndex.value, 0);
+    expect(controller.currentLayout, same(FloatingKeyboardLayout.english));
+
+    controller.config = const FlutterFloatingKeyboardConfig(layouts: []);
+    expect(controller.currentLayout, same(FloatingKeyboardLayout.english));
   });
 }

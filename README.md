@@ -32,6 +32,7 @@ Most on-screen keyboard packages give you their own keyboard widget and make you
 - **Draggable** — reposition the keyboard anywhere on screen
 - **Safe area aware** — respects system UI (home indicator, navigation bar)
 - **QWERTY layout** with letters, numbers, and symbols modes
+- **Custom layouts** — define your own in a few lines, and switch between several with a 🌐 key
 - **Shift & Caps Lock** support, plus automatic capitalization from the field's `textCapitalization`
 - **Field-aware keys** — `@` for email fields, `/` and `.com` for URL fields, numbers mode for number and phone fields
 - **Smart enter key** — shows and performs the field's action (done, next, go, search, send...)
@@ -130,6 +131,41 @@ FlutterFloatingKeyboardOverlay(
 );
 ```
 
+## Layouts
+
+The keyboard ships with an English QWERTY layout. Build your own from one string per row; shift, backspace and the bottom row (with `@` for email fields and `/`, `.com` for URL fields) are added for you:
+
+```dart
+final dvorak = FloatingKeyboardLayout.fromCharacters(
+  name: 'Dvorak',
+  rows: ["',.pyfgcrl", 'aoeuidhtns', ';qjkxbmwvz'],
+);
+
+FlutterFloatingKeyboardConfig(
+  // The first layout is shown initially. With more than one, a 🌐 key
+  // cycles through them and the space bar shows the layout's name.
+  layouts: [FloatingKeyboardLayout.english, dvorak],
+);
+```
+
+- A row without spaces gets one key per character. Separate keys with spaces when a key types more than one character: `'ने कि'`.
+- Set what a key types with shift through `shiftedValues: {'ß': 'ẞ'}`. Without one, the key is uppercased when that keeps it one character long.
+- For full control, pass every row yourself with `FloatingKeyboardKey`:
+
+```dart
+const pinRows = [
+  [FloatingKeyboardKey.character('1'), FloatingKeyboardKey.character('2'), FloatingKeyboardKey.character('3')],
+  [FloatingKeyboardKey.character('4'), FloatingKeyboardKey.character('5'), FloatingKeyboardKey.character('6')],
+  [FloatingKeyboardKey.character('7'), FloatingKeyboardKey.character('8'), FloatingKeyboardKey.character('9')],
+  [FloatingKeyboardKey.backspace(flex: 1), FloatingKeyboardKey.character('0'), FloatingKeyboardKey.enter(flex: 1)],
+];
+
+// Number fields open in numbers mode, so use the same rows for both modes.
+const pinPad = FloatingKeyboardLayout(name: 'PIN', letters: pinRows, numbers: pinRows);
+```
+
+Keys that can't be used are removed automatically: mode keys for modes disabled with `enableNumberMode` / `enableSymbolMode`, and the 🌐 key when there is only one layout.
+
 ## API Reference
 
 ### FlutterFloatingKeyboardController
@@ -147,6 +183,10 @@ FlutterFloatingKeyboardOverlay(
 | `currentInputAction` | `ValueNotifier<TextInputAction?>` — focused field's input action |
 | `isObscureText` | `ValueNotifier<bool>` — whether the focused field is a password field |
 | `position` | `ValueNotifier<Offset>` — current drag offset |
+| `layoutIndex` | `ValueNotifier<int>` — index of the active layout in `config.layouts` |
+| `currentLayout` | The active `FloatingKeyboardLayout` |
+| `selectLayout(index)` / `onNextLayout()` | Switch layouts from code |
+| `onKeyPressed(key)` | Perform a `FloatingKeyboardKey`'s action, as if it was tapped |
 | `config` | The `FlutterFloatingKeyboardConfig` in use. The overlay uses it when given no `config`, and replaces it when given one. |
 
 ### FlutterFloatingKeyboardConfig
@@ -155,6 +195,7 @@ All properties have sensible defaults. See the [Configuration](#configuration) s
 
 | Property | Type | Default | Description |
 |---|---|---|---|
+| `layouts` | `List<FloatingKeyboardLayout>` | `[FloatingKeyboardLayout.english]` | Layouts the user can switch between; the first is shown initially |
 | `brightness` | `Brightness?` | `null` | Forces the light or dark theme. When `null`, follows the device brightness |
 | `widthFactor` | `double?` | `null` | When set, overrides responsive breakpoints and uses this fraction (0.0–1.0) of available width |
 | `maxKeyboardWidth` | `double` | `700.0` | Maximum keyboard width in logical pixels |
