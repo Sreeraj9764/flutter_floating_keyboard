@@ -36,7 +36,8 @@ Most on-screen keyboard packages give you their own keyboard widget and make you
 - **Hold a key for accents** — é è ê, ñ, ß, ё, أ إ, ड़ क्ष, ൻ ർ… slide to one and release
 - **Custom layouts** — define your own in a few lines, and switch between several with a 🌐 key
 - **Shift & Caps Lock** support, plus automatic capitalization from the field's `textCapitalization`
-- **Field-aware keys** — `@` for email fields, `/` and `.com` for URL fields, numbers mode for number and phone fields
+- **Number, phone and PIN pads** — compact pads for number, phone and PIN fields, with an optional shuffled PIN pad for kiosks and payment terminals
+- **Field-aware keys** — `@` for email fields, `/` and `.com` for URL fields
 - **Smart enter key** — shows and performs the field's action (done, next, go, search, send...)
 - **Password-safe** — the key preview bubble never shows in `obscureText` fields
 - **Emoji-safe backspace** — deletes whole characters, including emoji and combined characters
@@ -202,21 +203,42 @@ FlutterFloatingKeyboardConfig(
 - Set what a key types with shift through `shiftedValues: {'ß': 'ẞ'}`. Without one, the key is uppercased when that keeps it one character long.
 - Offer alternates by holding a key with `alternates: {'e': ['é', 'è']}`.
 - Leave out the shift key for scripts without letter case with `includeShift: false`.
-- For full control, pass every row yourself with `FloatingKeyboardKey`:
+- For full control, pass every row yourself with `FloatingKeyboardKey`. For example, a custom pad for number fields:
 
 ```dart
-const pinRows = [
-  [FloatingKeyboardKey.character('1'), FloatingKeyboardKey.character('2'), FloatingKeyboardKey.character('3')],
-  [FloatingKeyboardKey.character('4'), FloatingKeyboardKey.character('5'), FloatingKeyboardKey.character('6')],
-  [FloatingKeyboardKey.character('7'), FloatingKeyboardKey.character('8'), FloatingKeyboardKey.character('9')],
-  [FloatingKeyboardKey.backspace(flex: 1), FloatingKeyboardKey.character('0'), FloatingKeyboardKey.enter(flex: 1)],
-];
+const calculatorPad = FloatingKeyboardLayout(
+  name: 'Calculator',
+  maxWidth: 320, // keep the keys a sensible size on tablets
+  letters: [
+    [FloatingKeyboardKey.character('7'), FloatingKeyboardKey.character('8'), FloatingKeyboardKey.character('9'), FloatingKeyboardKey.backspace(flex: 1)],
+    [FloatingKeyboardKey.character('4'), FloatingKeyboardKey.character('5'), FloatingKeyboardKey.character('6'), FloatingKeyboardKey.character('%')],
+    [FloatingKeyboardKey.character('1'), FloatingKeyboardKey.character('2'), FloatingKeyboardKey.character('3'), FloatingKeyboardKey.enter(flex: 1)],
+    [FloatingKeyboardKey.character('0', flex: 2), FloatingKeyboardKey.decimalSeparator(), FloatingKeyboardKey.dismiss(flex: 1)],
+  ],
+);
 
-// Number fields open in numbers mode, so use the same rows for both modes.
-const pinPad = FloatingKeyboardLayout(name: 'PIN', letters: pinRows, numbers: pinRows);
+const FlutterFloatingKeyboardConfig(numberPad: calculatorPad);
 ```
 
-Keys that can't be used are removed automatically: mode keys for modes disabled with `enableNumberMode` / `enableSymbolMode`, and the 🌐 key when there is only one layout.
+Keys that can't be used are removed automatically: mode keys for modes disabled with `enableNumberMode` / `enableSymbolMode`, and the 🌐 key when there is only one layout. On number pads, the `decimalSeparator` and `minusSign` keys are left blank in number fields that don't accept decimals or a sign.
+
+## Number, phone and PIN pads
+
+The keyboard switches to a compact pad when a number or phone field is focused, and back to the full layout for text fields:
+
+| Field | Pad | Keys |
+|---|---|---|
+| `keyboardType: TextInputType.number` | `numberPad` | digits; `−` and `.` only with `TextInputType.numberWithOptions(signed: true, decimal: true)` |
+| `keyboardType: TextInputType.phone` | `phonePad` | digits, `*`, `#`, `+` (or hold `0` for `+`) |
+| `TextInputType.number` with `obscureText: true` | `pinPad` | digits in a 3×4 grid, without the key preview |
+
+For kiosks and payment terminals, shuffle the PIN pad's digits each time a PIN field is focused, so onlookers can't infer a PIN from finger positions:
+
+```dart
+const FlutterFloatingKeyboardConfig(shufflePinPad: true);
+```
+
+Replace a pad with your own layout (see the calculator example above), or set it to `null` to use the current layout's numbers row instead (the previous behaviour): `FlutterFloatingKeyboardConfig(numberPad: null, phonePad: null)`.
 
 ## API Reference
 
@@ -236,7 +258,8 @@ Keys that can't be used are removed automatically: mode keys for modes disabled 
 | `isObscureText` | `ValueNotifier<bool>` — whether the focused field is a password field |
 | `position` | `ValueNotifier<Offset>` — current drag offset |
 | `layoutIndex` | `ValueNotifier<int>` — index of the active layout in `config.layouts` |
-| `currentLayout` | The active `FloatingKeyboardLayout` |
+| `currentLayout` | The active `FloatingKeyboardLayout` (a pad while a number, phone or PIN field is focused) |
+| `activePad` | The pad for the focused field, or `null` |
 | `selectLayout(index)` / `onNextLayout()` | Switch layouts from code |
 | `onKeyPressed(key)` | Perform a `FloatingKeyboardKey`'s action, as if it was tapped |
 | `config` | The `FlutterFloatingKeyboardConfig` in use. The overlay uses it when given no `config`, and replaces it when given one. |
@@ -250,6 +273,10 @@ All properties have sensible defaults. See the [Configuration](#configuration) s
 | `layouts` | `List<FloatingKeyboardLayout>` | `[FloatingKeyboardLayout.english]` | Layouts the user can switch between |
 | `selectLayoutFromLocale` | `bool` | `true` | Start with the layout matching the app's locale |
 | `showShiftHints` | `bool` | `true` | Show a key's shifted letter in its corner when shift doesn't just uppercase it |
+| `numberPad` | `FloatingKeyboardLayout?` | `FloatingKeyboardLayout.numberPad` | Layout for number fields; `null` uses the numbers row |
+| `phonePad` | `FloatingKeyboardLayout?` | `FloatingKeyboardLayout.phonePad` | Layout for phone fields; `null` uses the numbers row |
+| `pinPad` | `FloatingKeyboardLayout?` | `FloatingKeyboardLayout.pinPad` | Layout for number fields with `obscureText`; `null` uses `numberPad` |
+| `shufflePinPad` | `bool` | `false` | Shuffle the PIN pad's digits each time a PIN field is focused |
 | `labels` | `FloatingKeyboardLabels` | English | Text for special keys and screen readers |
 | `brightness` | `Brightness?` | `null` | Forces the light or dark theme. When `null`, follows the device brightness |
 | `widthFactor` | `double?` | `null` | When set, overrides responsive breakpoints and uses this fraction (0.0–1.0) of available width |

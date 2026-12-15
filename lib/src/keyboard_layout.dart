@@ -1,6 +1,8 @@
 /// Keyboard layout model: keys, rows per mode, and the built-in layouts.
 library;
 
+import 'dart:math' show Random;
+
 import 'package:flutter/foundation.dart' show immutable, listEquals;
 import 'package:flutter/services.dart' show CharacterBoundary, TextInputType;
 import 'package:flutter/widgets.dart' show Locale;
@@ -37,6 +39,15 @@ enum KeyAction {
   ///
   /// Removed automatically when only one layout is configured.
   nextLayout,
+
+  /// Types [FloatingKeyboardKey.value] (`.` by default) in fields that
+  /// accept decimals. Shown blank in number fields without
+  /// `TextInputType.numberWithOptions(decimal: true)`.
+  decimalSeparator,
+
+  /// Types `-` in fields that accept a sign. Shown blank in number fields
+  /// without `TextInputType.numberWithOptions(signed: true)`.
+  minusSign,
 }
 
 /// A single key on the floating keyboard.
@@ -147,6 +158,26 @@ class FloatingKeyboardKey {
         alternates = const [],
         shiftedAlternates = null;
 
+  /// The decimal separator key of a number pad.
+  const FloatingKeyboardKey.decimalSeparator({
+    this.value = '.',
+    this.label,
+    this.flex = 1,
+  })  : shiftedValue = null,
+        action = KeyAction.decimalSeparator,
+        modeTarget = null,
+        alternates = const [],
+        shiftedAlternates = null;
+
+  /// The minus sign key of a number pad.
+  const FloatingKeyboardKey.minusSign({this.label, this.flex = 1})
+      : value = '-',
+        shiftedValue = null,
+        action = KeyAction.minusSign,
+        modeTarget = null,
+        alternates = const [],
+        shiftedAlternates = null;
+
   /// The text a character key inserts.
   final String value;
 
@@ -230,6 +261,9 @@ class FloatingKeyboardKey {
         return '⌨↓';
       case KeyAction.nextLayout:
         return '🌐';
+      case KeyAction.decimalSeparator:
+      case KeyAction.minusSign:
+        return value;
       case KeyAction.modeSwitch:
         switch (modeTarget) {
           case KeyboardMode.numbers:
@@ -294,6 +328,7 @@ class FloatingKeyboardLayout {
     this.symbols = defaultSymbolRows,
     this.emailLetters,
     this.urlLetters,
+    this.maxWidth,
   });
 
   /// Builds a layout from one string per letter row.
@@ -399,6 +434,45 @@ class FloatingKeyboardLayout {
   /// Letter rows for URL fields. Falls back to [letters] when null.
   final List<List<FloatingKeyboardKey>>? urlLetters;
 
+  /// Maximum keyboard width while this layout is shown, in logical pixels.
+  ///
+  /// Used by the number, phone and PIN pads so their keys stay a sensible
+  /// size on tablets. When null, the keyboard's normal width is used.
+  final double? maxWidth;
+
+  /// A copy of this layout with the digit keys of [letters] in a random
+  /// order, as used for PIN pads that resist shoulder surfing.
+  FloatingKeyboardLayout shuffledDigits(Random random) {
+    final digits = [
+      for (final row in letters)
+        for (final key in row)
+          if (_isDigitKey(key)) key.value,
+    ]..shuffle(random);
+    var next = 0;
+    return FloatingKeyboardLayout(
+      name: name,
+      locale: locale,
+      maxWidth: maxWidth,
+      numbers: numbers,
+      symbols: symbols,
+      letters: [
+        for (final row in letters)
+          [
+            for (final key in row)
+              _isDigitKey(key)
+                  ? FloatingKeyboardKey.character(digits[next++],
+                      flex: key.flex)
+                  : key,
+          ],
+      ],
+    );
+  }
+
+  static bool _isDigitKey(FloatingKeyboardKey key) =>
+      key.action == KeyAction.character &&
+      key.value.length == 1 &&
+      '0123456789'.contains(key.value);
+
   /// The rows to show for [mode], adapted to the focused field's
   /// [inputType] in letters mode.
   List<List<FloatingKeyboardKey>> rowsFor(
@@ -484,7 +558,105 @@ class FloatingKeyboardLayout {
   /// the second InScript layer; hold keys for chillu letters.
   static final FloatingKeyboardLayout malayalam = _malayalam;
 
-  /// Every built-in layout, English first.
+  // --- Number pads ---
+
+  /// Number pad shown for `TextInputType.number` fields by default.
+  ///
+  /// Its `−` and `.` keys are shown only when the field accepts a sign or
+  /// decimals (`TextInputType.numberWithOptions(signed:, decimal:)`).
+  static const FloatingKeyboardLayout numberPad = FloatingKeyboardLayout(
+    name: '123',
+    maxWidth: 360,
+    letters: [
+      [
+        FloatingKeyboardKey.character('1'),
+        FloatingKeyboardKey.character('2'),
+        FloatingKeyboardKey.character('3'),
+        FloatingKeyboardKey.backspace(flex: 1),
+      ],
+      [
+        FloatingKeyboardKey.character('4'),
+        FloatingKeyboardKey.character('5'),
+        FloatingKeyboardKey.character('6'),
+        FloatingKeyboardKey.enter(flex: 1),
+      ],
+      [
+        FloatingKeyboardKey.character('7'),
+        FloatingKeyboardKey.character('8'),
+        FloatingKeyboardKey.character('9'),
+        FloatingKeyboardKey.dismiss(flex: 1),
+      ],
+      [
+        FloatingKeyboardKey.minusSign(),
+        FloatingKeyboardKey.character('0', flex: 2),
+        FloatingKeyboardKey.decimalSeparator(),
+      ],
+    ],
+  );
+
+  /// Phone pad shown for `TextInputType.phone` fields by default. Hold `0`
+  /// for `+`.
+  static const FloatingKeyboardLayout phonePad = FloatingKeyboardLayout(
+    name: 'Phone',
+    maxWidth: 360,
+    letters: [
+      [
+        FloatingKeyboardKey.character('1'),
+        FloatingKeyboardKey.character('2'),
+        FloatingKeyboardKey.character('3'),
+        FloatingKeyboardKey.backspace(flex: 1),
+      ],
+      [
+        FloatingKeyboardKey.character('4'),
+        FloatingKeyboardKey.character('5'),
+        FloatingKeyboardKey.character('6'),
+        FloatingKeyboardKey.enter(flex: 1),
+      ],
+      [
+        FloatingKeyboardKey.character('7'),
+        FloatingKeyboardKey.character('8'),
+        FloatingKeyboardKey.character('9'),
+        FloatingKeyboardKey.dismiss(flex: 1),
+      ],
+      [
+        FloatingKeyboardKey.character('*'),
+        FloatingKeyboardKey.character('0', alternates: ['+']),
+        FloatingKeyboardKey.character('#'),
+        FloatingKeyboardKey.character('+'),
+      ],
+    ],
+  );
+
+  /// PIN pad shown for number fields with `obscureText: true` by default.
+  static const FloatingKeyboardLayout pinPad = FloatingKeyboardLayout(
+    name: 'PIN',
+    maxWidth: 300,
+    letters: [
+      [
+        FloatingKeyboardKey.character('1'),
+        FloatingKeyboardKey.character('2'),
+        FloatingKeyboardKey.character('3'),
+      ],
+      [
+        FloatingKeyboardKey.character('4'),
+        FloatingKeyboardKey.character('5'),
+        FloatingKeyboardKey.character('6'),
+      ],
+      [
+        FloatingKeyboardKey.character('7'),
+        FloatingKeyboardKey.character('8'),
+        FloatingKeyboardKey.character('9'),
+      ],
+      [
+        FloatingKeyboardKey.backspace(flex: 1),
+        FloatingKeyboardKey.character('0'),
+        FloatingKeyboardKey.enter(flex: 1),
+      ],
+    ],
+  );
+
+  /// Every built-in language layout, English first. The number, phone and
+  /// PIN pads are not included: they are chosen by the field's type.
   static final List<FloatingKeyboardLayout> builtIn = List.unmodifiable([
     english,
     french,

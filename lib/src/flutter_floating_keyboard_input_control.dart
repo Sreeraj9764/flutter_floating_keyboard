@@ -11,7 +11,11 @@ class FlutterFloatingKeyboardInputControl with TextInputControl {
     required this.onHide,
     required this.onConfigChanged,
     required this.onEditingStateChanged,
+    this.onAttach,
   });
+
+  /// Called when a text field attaches, before [onConfigChanged].
+  final VoidCallback? onAttach;
 
   /// Called when Flutter wants to show the keyboard (text field focused).
   final VoidCallback onShow;
@@ -67,6 +71,7 @@ class FlutterFloatingKeyboardInputControl with TextInputControl {
     _attached = true;
     _client = client;
     _currentConfig = configuration;
+    onAttach?.call();
     onConfigChanged(configuration);
   }
 

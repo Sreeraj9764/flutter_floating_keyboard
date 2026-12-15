@@ -11,6 +11,10 @@ class FlutterFloatingKeyboardConfig {
     this.layouts = const [FloatingKeyboardLayout.english],
     this.selectLayoutFromLocale = true,
     this.showShiftHints = true,
+    this.numberPad = FloatingKeyboardLayout.numberPad,
+    this.phonePad = FloatingKeyboardLayout.phonePad,
+    this.pinPad = FloatingKeyboardLayout.pinPad,
+    this.shufflePinPad = false,
     this.labels = const FloatingKeyboardLabels(),
     this.theme,
     this.darkTheme,
@@ -55,6 +59,27 @@ class FlutterFloatingKeyboardConfig {
   /// This makes the second layer of layouts such as Hindi and Malayalam
   /// discoverable. Latin layouts are unaffected.
   final bool showShiftHints;
+
+  /// Layout shown for number fields (`TextInputType.number` and
+  /// `TextInputType.numberWithOptions`).
+  ///
+  /// Set to null to show the current layout's numbers mode instead.
+  final FloatingKeyboardLayout? numberPad;
+
+  /// Layout shown for phone fields (`TextInputType.phone`).
+  ///
+  /// Set to null to show the current layout's numbers mode instead.
+  final FloatingKeyboardLayout? phonePad;
+
+  /// Layout shown for number fields with `obscureText: true`, such as PINs.
+  ///
+  /// Set to null to use [numberPad] for them too.
+  final FloatingKeyboardLayout? pinPad;
+
+  /// Whether to put the [pinPad]'s digits in a new random order each time a
+  /// PIN field is focused, so onlookers can't infer the PIN from finger
+  /// positions.
+  final bool shufflePinPad;
 
   /// Text for the special keys. Defaults to English.
   final FloatingKeyboardLabels labels;
@@ -183,6 +208,10 @@ class FlutterFloatingKeyboardConfig {
     List<FloatingKeyboardLayout>? layouts,
     bool? selectLayoutFromLocale,
     bool? showShiftHints,
+    FloatingKeyboardLayout? numberPad,
+    FloatingKeyboardLayout? phonePad,
+    FloatingKeyboardLayout? pinPad,
+    bool? shufflePinPad,
     FloatingKeyboardLabels? labels,
     FlutterFloatingKeyboardTheme? theme,
     FlutterFloatingKeyboardTheme? darkTheme,
@@ -211,6 +240,10 @@ class FlutterFloatingKeyboardConfig {
       selectLayoutFromLocale:
           selectLayoutFromLocale ?? this.selectLayoutFromLocale,
       showShiftHints: showShiftHints ?? this.showShiftHints,
+      numberPad: numberPad ?? this.numberPad,
+      phonePad: phonePad ?? this.phonePad,
+      pinPad: pinPad ?? this.pinPad,
+      shufflePinPad: shufflePinPad ?? this.shufflePinPad,
       labels: labels ?? this.labels,
       theme: theme ?? this.theme,
       darkTheme: darkTheme ?? this.darkTheme,
