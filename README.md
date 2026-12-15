@@ -85,15 +85,26 @@ keyboardController.dispose();
 
 That's it! Every `TextField`, `TextFormField`, or any widget using Flutter's text input system will now use the floating keyboard automatically.
 
-## Setup Patterns
+## Example: the playground
 
-| Pattern | Description |
-|---|---|
-| **Global** | Keyboard available across all screens via `MaterialApp.builder` |
-| **Screen-wise** | Keyboard scoped to specific screens only — others use the system keyboard |
-| **Custom Theme** | Fully themed keyboard with custom colors, spacing, and behavior |
+[example/lib/main.dart](example/lib/main.dart) is a single playground app that shows every feature:
 
-> See the [example/](example/lib/) directory for complete working samples of each pattern.
+- **Try it:** one field per field type (capitalization, email, URL, multiline, next/done, password, decimal, signed, phone and PIN), plus a dialog, a bottom sheet and a second route.
+- **Settings:** change every config option live: languages, number pads, PIN shuffling, labels, theme, sizes and behaviour. They sit beside the fields on tablets and desktop, and in a drawer on phones.
+- **Copy config:** the `</>` button gives the `FlutterFloatingKeyboardConfig(...)` code for your current settings, ready to paste.
+- **Live state:** a status card shows the controller's `visible`, `keyboardMode`, shift, `currentLayout` and `activePad`.
+
+```bash
+cd example && flutter run
+```
+
+### Setup patterns
+
+| Pattern | How | In the playground |
+|---|---|---|
+| **Global** (recommended) | `install()` once and put `FlutterFloatingKeyboardOverlay` in `MaterialApp.builder` | `PlaygroundApp` |
+| **Some screens only** | `uninstall()` on screens that should use the system keyboard, `install()` again when leaving | `SystemKeyboardScreen` |
+| **Custom theme** | `FlutterFloatingKeyboardTheme` in `config.theme` / `config.darkTheme` | `catppuccinTheme` |
 
 ## Configuration
 
