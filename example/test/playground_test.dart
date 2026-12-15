@@ -17,6 +17,9 @@ Future<void> focus(WidgetTester tester, String label) async {
     200,
     scrollable: find.byType(Scrollable).first,
   );
+  // Bring the field near the top, clear of the keyboard, before tapping.
+  await Scrollable.ensureVisible(tester.element(field(label)), alignment: 0.1);
+  await tester.pump();
   await tester.tap(field(label));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));

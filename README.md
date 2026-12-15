@@ -43,7 +43,7 @@ Most on-screen keyboard packages give you their own keyboard widget and make you
 - **Emoji-safe backspace** — deletes whole characters, including emoji and combined characters
 - **Long-press repeat** for backspace
 - **Haptic feedback and key click sound**
-- **Light and dark themes**, fully customizable (colors, spacing, border radius, elevation)
+- **Three theme presets** (Refined, Refined Dark, Midnight) with line icons and the platform font, fully customizable (colors, spacing, radius, shadow)
 - **Dismiss button** that ends editing, like the system keyboard's
 - **Lightweight** — no dependencies, no native code, pure Dart/Flutter
 
@@ -114,22 +114,16 @@ Customize the keyboard appearance using `FlutterFloatingKeyboardConfig`:
 FlutterFloatingKeyboardOverlay(
   controller: keyboardController,
   config: FlutterFloatingKeyboardConfig(
-    // Colors are theme-based. iOS-style light/dark presets are picked from
-    // the device brightness (or `brightness` below) — or override them:
-    theme: FlutterFloatingKeyboardTheme(
-      backgroundColor: Color(0xF2D6D9DE),
-      keyColor: Colors.white,
-      specialKeyColor: Color(0xFFADB3BF),
-      keyTextColor: Color(0xFF1C1C1E),
-    ),
-    darkTheme: FlutterFloatingKeyboardTheme.dark,
+    // Refined / Refined Dark by default; see "Themes" below.
+    theme: FlutterFloatingKeyboardTheme.midnight,
+    darkTheme: FlutterFloatingKeyboardTheme.midnight,
     brightness: null,          // null = follow the device; or Brightness.light/dark
-    keyHeight: 44.0,
-    keyBorderRadius: 7.0,
-    keySpacing: 5.0,
-    rowSpacing: 7.0,
-    elevation: 8.0,
-    borderRadius: 14.0,
+    keyHeight: 46.0,
+    keyBorderRadius: 9.0,
+    keySpacing: 6.0,
+    rowSpacing: 10.0,
+    elevation: 8.0,            // size of the deck's soft shadow
+    borderRadius: 20.0,
     enableHaptics: true,
     enableSound: true,         // system click sound on key press
     enableDrag: true,
@@ -144,6 +138,47 @@ FlutterFloatingKeyboardOverlay(
   child: child,
 );
 ```
+
+## Themes
+
+Three presets ship with the package. All use the platform font (SF on Apple platforms, Roboto on Android) and line icons drawn in code, so the package needs no icon font.
+
+| Preset | Look |
+|---|---|
+| `FlutterFloatingKeyboardTheme.refined` (default, light) | Soft grey deck, white keys, one blue accent reserved for actions |
+| `FlutterFloatingKeyboardTheme.refinedDark` (default, dark) | The same keyboard for dark apps, used automatically in dark mode |
+| `FlutterFloatingKeyboardTheme.midnight` | True-black deck, outlined keys and a teal accent, for OLED screens |
+
+```dart
+// Midnight everywhere:
+const FlutterFloatingKeyboardConfig(
+  theme: FlutterFloatingKeyboardTheme.midnight,
+  darkTheme: FlutterFloatingKeyboardTheme.midnight,
+);
+
+// Or your own colors, starting from a preset:
+FlutterFloatingKeyboardConfig(
+  theme: FlutterFloatingKeyboardTheme.refined.copyWith(
+    accentColor: const Color(0xFF0F9D58),
+  ),
+);
+```
+
+| Color | Used for |
+|---|---|
+| `backgroundColor` | The deck |
+| `keyColor`, `keyTextColor` | Character keys |
+| `specialKeyColor`, `specialKeyTextColor` | Shift, backspace, 123, globe, hide, and enter for new lines |
+| `accentColor`, `accentTextColor` | Enter when it performs an action (done, search, go…) and the chosen alternate |
+| `activeKeyColor`, `activeKeyTextColor` | Shift while on |
+| `secondaryTextColor` | The layout name on the space bar, shift hints |
+| `keyPressedColor`, `specialKeyPressedColor` | Keys while pressed |
+| `keyShadowColor`, `keyBorderColor` | A 1 px shadow under keys, or an outline around them |
+| `deckBorderColor`, `deckShadowColor` | The deck's outline and soft shadow |
+| `popupShadowColor` | The key preview bubble and alternates popup |
+| `dragHandleColor` | The drag handle |
+
+Special keys show icons (shift, shift on, caps lock, backspace, return, hide keyboard, globe). Give a special key a `label` to show text instead, e.g. `FloatingKeyboardKey.backspace(label: 'DEL')`.
 
 ## Languages and layouts
 

@@ -65,8 +65,13 @@ const catppuccinTheme = FlutterFloatingKeyboardTheme(
   activeKeyTextColor: Color(0xFF1E1E2E),
   keyShadowColor: Color(0x66000000),
   dragHandleColor: Color(0xFF585B70),
-  selectedAlternateColor: Color(0xFF89B4FA),
-  selectedAlternateTextColor: Color(0xFF1E1E2E),
+  specialKeyTextColor: Color(0xFFBAC2DE),
+  secondaryTextColor: Color(0xFFA6ADC8),
+  accentColor: Color(0xFF89B4FA),
+  accentTextColor: Color(0xFF1E1E2E),
+  deckBorderColor: Color(0xFF313244),
+  deckShadowColor: Color(0xCC000000),
+  popupShadowColor: Color(0xCC000000),
 );
 
 /// French key labels, to show [FloatingKeyboardLabels].
@@ -90,6 +95,18 @@ const frenchLabels = FloatingKeyboardLabels(
   numbersSemantics: 'Chiffres',
   symbolsSemantics: 'Symboles',
 );
+
+/// The keyboard's colors.
+enum ThemePreset {
+  /// The default: FlutterFloatingKeyboardTheme.refined and refinedDark.
+  refined,
+
+  /// FlutterFloatingKeyboardTheme.midnight, light and dark.
+  midnight,
+
+  /// A custom FlutterFloatingKeyboardTheme ([catppuccinTheme]).
+  custom,
+}
 
 /// How the keyboard picks light or dark colors.
 enum KeyboardBrightness {
@@ -116,7 +133,7 @@ class PlaygroundSettings extends ChangeNotifier {
   bool floatingKeyboard = true;
 
   // Appearance
-  bool customTheme = false;
+  ThemePreset themePreset = ThemePreset.refined;
   KeyboardBrightness brightness = KeyboardBrightness.followApp;
   double keyHeight = defaults.keyHeight;
   double keyBorderRadius = defaults.keyBorderRadius;
@@ -183,8 +200,16 @@ class PlaygroundSettings extends ChangeNotifier {
       selectLayoutFromLocale: selectLayoutFromLocale,
       labels: useFrenchLabels ? frenchLabels : defaults.labels,
       showShiftHints: showShiftHints,
-      theme: customTheme ? catppuccinTheme : null,
-      darkTheme: customTheme ? catppuccinTheme : null,
+      theme: switch (themePreset) {
+        ThemePreset.refined => null,
+        ThemePreset.midnight => FlutterFloatingKeyboardTheme.midnight,
+        ThemePreset.custom => catppuccinTheme,
+      },
+      darkTheme: switch (themePreset) {
+        ThemePreset.refined => null,
+        ThemePreset.midnight => FlutterFloatingKeyboardTheme.midnight,
+        ThemePreset.custom => catppuccinTheme,
+      },
       brightness: _keyboardBrightness(context),
       keyHeight: keyHeight,
       keyBorderRadius: keyBorderRadius,
@@ -233,8 +258,13 @@ class PlaygroundSettings extends ChangeNotifier {
     add(!selectLayoutFromLocale, 'selectLayoutFromLocale: false');
     add(useFrenchLabels, 'labels: frenchLabels');
     add(!showShiftHints, 'showShiftHints: false');
-    add(customTheme, 'theme: catppuccinTheme');
-    add(customTheme, 'darkTheme: catppuccinTheme');
+    final themeCode = switch (themePreset) {
+      ThemePreset.refined => null,
+      ThemePreset.midnight => 'FlutterFloatingKeyboardTheme.midnight',
+      ThemePreset.custom => 'catppuccinTheme',
+    };
+    add(themeCode != null, 'theme: $themeCode');
+    add(themeCode != null, 'darkTheme: $themeCode');
     switch (brightness) {
       case KeyboardBrightness.followApp:
         args.add('brightness: Theme.of(context).brightness');
@@ -287,7 +317,7 @@ class PlaygroundSettings extends ChangeNotifier {
       }
       buffer.write(')');
     }
-    if (useFrenchLabels || customTheme) {
+    if (useFrenchLabels || themePreset == ThemePreset.custom) {
       buffer.write('\n\n// frenchLabels and catppuccinTheme are defined in '
           'example/lib/main.dart.');
     }
@@ -896,11 +926,15 @@ class SettingsPanel extends StatelessWidget {
               (v) => set(() => s.shufflePinPad = v),
             ),
             const _Header('Appearance'),
-            _Switch(
-              'Custom theme',
-              'FlutterFloatingKeyboardTheme (Catppuccin)',
-              s.customTheme,
-              (v) => set(() => s.customTheme = v),
+            _Choice<ThemePreset>(
+              'Keyboard theme',
+              s.themePreset,
+              const {
+                ThemePreset.refined: 'Refined',
+                ThemePreset.midnight: 'Midnight',
+                ThemePreset.custom: 'Custom',
+              },
+              (v) => set(() => s.themePreset = v),
             ),
             _Choice<KeyboardBrightness>(
               'Keyboard brightness',

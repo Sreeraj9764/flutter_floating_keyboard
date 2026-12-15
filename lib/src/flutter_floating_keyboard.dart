@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import 'flutter_floating_keyboard_controller.dart';
 import 'keyboard_config.dart';
+import 'keyboard_icons.dart';
 import 'keyboard_key_widget.dart';
 import 'keyboard_layout.dart';
 import 'keyboard_theme.dart';
@@ -236,11 +237,35 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
               );
               _keepOnScreen(context, keyboardWidth);
 
-              return PhysicalModel(
-                elevation: config.elevation,
-                borderRadius: BorderRadius.circular(config.borderRadius),
-                color: theme.backgroundColor,
-                shadowColor: const Color(0xFF000000),
+              final deckBorder = theme.deckBorderColor;
+              final elevation = config.elevation;
+              return DecoratedBox(
+                key: const ValueKey('flutter_floating_keyboard.deck'),
+                decoration: BoxDecoration(
+                  color: theme.backgroundColor,
+                  borderRadius: BorderRadius.circular(config.borderRadius),
+                  border:
+                      deckBorder == null ? null : Border.all(color: deckBorder),
+                  boxShadow: elevation <= 0
+                      ? null
+                      : [
+                          // A soft, wide shadow that lifts the deck off the
+                          // app, plus a tight one for its edge.
+                          BoxShadow(
+                            color: theme.deckShadowColor,
+                            offset: Offset(0, elevation * 2.25),
+                            blurRadius: elevation * 5,
+                            spreadRadius: -elevation * 1.5,
+                          ),
+                          BoxShadow(
+                            color: theme.deckShadowColor.withValues(
+                              alpha: theme.deckShadowColor.a * 0.25,
+                            ),
+                            offset: const Offset(0, 1),
+                            blurRadius: 2,
+                          ),
+                        ],
+                ),
                 child: DefaultTextStyle(
                   // Replace (not merge) the ambient style so key labels never
                   // pick up an app's or WidgetsApp's fallback text style.
@@ -255,9 +280,11 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
                     children: [
                       Container(
                         width: keyboardWidth,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 6,
+                        padding: EdgeInsets.fromLTRB(
+                          8,
+                          config.showDragHandle ? 0 : 6,
+                          8,
+                          6,
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -352,11 +379,11 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
         height: 24,
         alignment: Alignment.center,
         child: Container(
-          width: 40,
-          height: 4,
+          width: 36,
+          height: 5,
           decoration: BoxDecoration(
             color: theme.dragHandleColor,
-            borderRadius: BorderRadius.circular(2),
+            borderRadius: BorderRadius.circular(2.5),
           ),
         ),
       ),
@@ -383,21 +410,39 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
         // Never magnify what the user types into a password field.
         final preview = showPreview && !controller.isObscureText.value;
         final rows = _rowsFor(mode, controller.currentInputType.value);
+
+        // Rows of only character keys that are shorter than the longest
+        // such row are centered with half-key insets, like the middle row
+        // of QWERTY. Flex is doubled so the inset can be half a key.
+        bool isCharacterRow(List<FloatingKeyboardKey> row) =>
+            row.isNotEmpty &&
+            row.every((key) => key.action == KeyAction.character);
+        int flexOf(List<FloatingKeyboardKey> row) =>
+            row.fold(0, (sum, key) => sum + key.flex);
+        final widest = rows.where(isCharacterRow).map(flexOf).fold(0, math.max);
+
+        Widget buildKey(FloatingKeyboardKey key) => _buildKey(
+              key,
+              shiftActive || capsLock,
+              capsLock,
+              theme,
+              preview,
+            );
+
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: rows.map((row) {
+            final inset = isCharacterRow(row) ? widest - flexOf(row) : 0;
             return Padding(
               padding: EdgeInsets.symmetric(vertical: config.rowSpacing / 2),
               child: Row(
-                children: row.map((key) {
-                  return _buildKey(
-                    key,
-                    shiftActive || capsLock,
-                    capsLock,
-                    theme,
-                    preview,
-                  );
-                }).toList(),
+                children: inset <= 0
+                    ? row.map(buildKey).toList()
+                    : [
+                        Spacer(flex: inset),
+                        for (final key in row) buildKey(_withFlex(key, 2)),
+                        Spacer(flex: inset),
+                      ],
               ),
             );
           }).toList(),
@@ -407,6 +452,35 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
   }
 
   bool get _hasMultipleLayouts => config.layouts.length > 1;
+
+  /// Digits on number, phone and PIN pads are larger.
+  double? get _padFontSize => controller.activePad != null ? 26 : null;
+
+  static const _defaultGlyphs = {
+    KeyAction.shift: '⇧',
+    KeyAction.backspace: '⌫',
+    KeyAction.enter: '⏎',
+    KeyAction.dismiss: '⌨↓',
+    KeyAction.nextLayout: '🌐',
+  };
+
+  /// Whether [key] shows its standard glyph, which is drawn as an icon. A
+  /// custom label is shown as text instead.
+  static bool _usesDefaultGlyph(FloatingKeyboardKey key) =>
+      key.label == null || key.label == _defaultGlyphs[key.action];
+
+  /// [key] with its flex multiplied by [factor].
+  static FloatingKeyboardKey _withFlex(FloatingKeyboardKey key, int factor) =>
+      FloatingKeyboardKey(
+        value: key.value,
+        shiftedValue: key.shiftedValue,
+        label: key.label,
+        flex: key.flex * factor,
+        action: key.action,
+        modeTarget: key.modeTarget,
+        alternates: key.alternates,
+        shiftedAlternates: key.shiftedAlternates,
+      );
 
   /// Whether the focused field can take what [key] types: number fields
   /// accept `.` and `-` only when declared with
@@ -496,6 +570,7 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
           previewNotifier: _preview,
           previewCoordinateKey: _bodyStackKey,
           onPressed: () => controller.onKeyPressed(key),
+          fontSize: _padFontSize,
           hint: config.showShiftHints && !isUppercase ? key.shiftHint : null,
           alternates: key.alternatesFor(shifted: isUppercase),
           alternatesNotifier: _alternates,
@@ -511,6 +586,7 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
           flex: key.flex,
           isSpecial: true,
           enableRepeat: true,
+          icon: _usesDefaultGlyph(key) ? KeyboardIconKind.backspace : null,
           config: config,
           theme: theme,
           semanticLabel: config.labels.backspaceSemantics,
@@ -519,10 +595,17 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
 
       case KeyAction.shift:
         return KeyboardKeyWidget(
-          label: isCapsLock ? '⇪' : label,
+          label: label,
           flex: key.flex,
           isSpecial: true,
           isActive: isUppercase,
+          icon: !_usesDefaultGlyph(key)
+              ? null
+              : isCapsLock
+                  ? KeyboardIconKind.capsLock
+                  : isUppercase
+                      ? KeyboardIconKind.shiftOn
+                      : KeyboardIconKind.shift,
           config: config,
           theme: theme,
           semanticLabel: isCapsLock
@@ -541,6 +624,9 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
         return KeyboardKeyWidget(
           label: spaceLabel,
           flex: key.flex,
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+          labelColor: theme.effectiveSecondaryTextColor,
           config: config,
           theme: theme,
           semanticLabel: config.labels.spaceSemantics,
@@ -558,6 +644,7 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
           label: label,
           flex: key.flex,
           isSpecial: true,
+          icon: _usesDefaultGlyph(key) ? KeyboardIconKind.dismiss : null,
           config: config,
           theme: theme,
           semanticLabel: config.labels.dismissSemantics,
@@ -569,6 +656,7 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
         return KeyboardKeyWidget(
           label: label,
           flex: key.flex,
+          fontSize: _padFontSize,
           config: config,
           theme: theme,
           onPressed: () => controller.onKeyPressed(key),
@@ -579,6 +667,7 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
           label: label,
           flex: key.flex,
           isSpecial: true,
+          icon: _usesDefaultGlyph(key) ? KeyboardIconKind.globe : null,
           config: config,
           theme: theme,
           semanticLabel: config.labels.nextLayoutSemantics,
@@ -598,10 +687,18 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
       builder: (context, action, _) {
         final actionLabel = config.labels.forAction(action);
         final label = actionLabel ?? defaultLabel;
+        // An action (done, search...) is the one accent key; a newline is
+        // a quiet special key with the return icon.
+        final isAction = actionLabel != null;
         return KeyboardKeyWidget(
           label: label,
           flex: key.flex,
-          isSpecial: true,
+          isSpecial: !isAction,
+          isAccent: isAction,
+          fontWeight: isAction ? FontWeight.w600 : null,
+          icon: !isAction && _usesDefaultGlyph(key)
+              ? KeyboardIconKind.returnKey
+              : null,
           config: config,
           theme: theme,
           semanticLabel: actionLabel ?? config.labels.enterSemantics,
@@ -643,6 +740,28 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
   }
 }
 
+/// The raised look shared by the preview bubble and the alternates popup.
+BoxDecoration _popupDecoration(
+  FlutterFloatingKeyboardTheme theme,
+  BorderRadius radius,
+) {
+  final border = theme.keyBorderColor;
+  return BoxDecoration(
+    color: theme.keyColor,
+    borderRadius: radius,
+    border: border == null ? null : Border.all(color: border),
+    boxShadow: [
+      BoxShadow(
+        color: theme.popupShadowColor,
+        offset: const Offset(0, 10),
+        blurRadius: 28,
+        spreadRadius: -6,
+      ),
+      BoxShadow(color: theme.keyShadowColor, offset: const Offset(0, 1)),
+    ],
+  );
+}
+
 /// Renders the alternates popup above a held key.
 class _KeyAlternatesLayer extends StatelessWidget {
   const _KeyAlternatesLayer({
@@ -661,26 +780,12 @@ class _KeyAlternatesLayer extends StatelessWidget {
       valueListenable: alternates,
       builder: (context, value, _) {
         if (value == null) return const SizedBox.shrink();
-        final radius = BorderRadius.circular(config.keyBorderRadius + 2);
+        final radius = BorderRadius.circular(config.keyBorderRadius + 4);
         return Positioned.fromRect(
           rect: value.rect,
           child: IgnorePointer(
             child: Container(
-              decoration: BoxDecoration(
-                color: theme.keyColor,
-                borderRadius: radius,
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0x40000000),
-                    offset: const Offset(0, 2),
-                    blurRadius: 8,
-                  ),
-                  BoxShadow(
-                    color: theme.keyShadowColor,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
-              ),
+              decoration: _popupDecoration(theme, radius),
               padding: const EdgeInsets.all(3),
               child: Row(
                 children: [
@@ -689,9 +794,7 @@ class _KeyAlternatesLayer extends StatelessWidget {
                       child: Container(
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: i == value.selected
-                              ? theme.selectedAlternateColor
-                              : null,
+                          color: i == value.selected ? theme.accentColor : null,
                           borderRadius: BorderRadius.circular(
                             config.keyBorderRadius,
                           ),
@@ -700,9 +803,9 @@ class _KeyAlternatesLayer extends StatelessWidget {
                           value.options[i],
                           style: TextStyle(
                             color: i == value.selected
-                                ? theme.selectedAlternateTextColor
+                                ? theme.accentTextColor
                                 : theme.keyTextColor,
-                            fontSize: 20,
+                            fontSize: 22,
                           ),
                         ),
                       ),
@@ -748,27 +851,15 @@ class _KeyPreviewLayer extends StatelessWidget {
               width: bubbleWidth,
               height: bubbleHeight,
               alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: theme.keyColor,
-                borderRadius: BorderRadius.circular(config.keyBorderRadius + 4),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0x40000000),
-                    offset: const Offset(0, 2),
-                    blurRadius: 8,
-                  ),
-                  BoxShadow(
-                    color: theme.keyShadowColor,
-                    offset: const Offset(0, 1),
-                    blurRadius: 0,
-                  ),
-                ],
+              decoration: _popupDecoration(
+                theme,
+                BorderRadius.circular(config.keyBorderRadius + 4),
               ),
               child: Text(
                 value.label,
                 style: TextStyle(
                   color: theme.keyTextColor,
-                  fontSize: 30,
+                  fontSize: 32,
                   fontWeight: FontWeight.w400,
                 ),
               ),

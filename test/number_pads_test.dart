@@ -16,7 +16,7 @@ List<String> digitOrder(FloatingKeyboardLayout layout) => [
 double keyboardWidth(WidgetTester tester) => tester
     .getSize(find.descendant(
       of: find.byType(FlutterFloatingKeyboard),
-      matching: find.byType(PhysicalModel),
+      matching: find.byKey(const ValueKey('flutter_floating_keyboard.deck')),
     ))
     .width;
 
@@ -193,7 +193,8 @@ void main() {
     Rect keyboardRect() => tester.getRect(
           find.descendant(
             of: find.byType(FlutterFloatingKeyboard),
-            matching: find.byType(PhysicalModel),
+            matching:
+                find.byKey(const ValueKey('flutter_floating_keyboard.deck')),
           ),
         );
 
