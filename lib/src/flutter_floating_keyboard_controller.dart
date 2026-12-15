@@ -5,8 +5,6 @@ import 'package:flutter_floating_keyboard/src/flutter_floating_keyboard_input_co
 import 'keyboard_config.dart';
 import 'keyboard_layout.dart';
 
-export 'keyboard_layout.dart' show KeyboardMode;
-
 /// Public controller for the FlutterFloatingKeyboard package.
 ///
 /// Manages the lifecycle of the custom input control and exposes
@@ -68,6 +66,9 @@ class FlutterFloatingKeyboardController {
   /// The key preview bubble is never shown while this is true.
   final ValueNotifier<bool> isObscureText = ValueNotifier<bool>(false);
 
+  /// Index of the active layout in [FlutterFloatingKeyboardConfig.layouts].
+  final ValueNotifier<int> layoutIndex = ValueNotifier<int>(0);
+
   /// Current position offset for dragging.
   final ValueNotifier<Offset> position = ValueNotifier<Offset>(Offset.zero);
 
@@ -88,6 +89,52 @@ class FlutterFloatingKeyboardController {
     _config = value;
     // Leave any mode that is no longer enabled.
     keyboardMode.value = _resolveModeTarget(keyboardMode.value);
+    // Keep the layout index valid if the layout list shrank.
+    if (layoutIndex.value >= _layouts.length) layoutIndex.value = 0;
+  }
+
+  List<FloatingKeyboardLayout> get _layouts => _config.layouts.isEmpty
+      ? const [FloatingKeyboardLayout.english]
+      : _config.layouts;
+
+  /// The layout currently shown.
+  FloatingKeyboardLayout get currentLayout => _layouts[layoutIndex.value];
+
+  /// Shows the layout at [index] in [FlutterFloatingKeyboardConfig.layouts].
+  void selectLayout(int index) {
+    RangeError.checkValidIndex(index, _layouts, 'index');
+    layoutIndex.value = index;
+  }
+
+  /// Switches to the next layout, wrapping around to the first.
+  void onNextLayout() {
+    layoutIndex.value = (layoutIndex.value + 1) % _layouts.length;
+  }
+
+  /// Performs the action of [key], as if it was tapped.
+  ///
+  /// Character keys insert [FloatingKeyboardKey.valueFor] the current shift
+  /// state.
+  void onKeyPressed(FloatingKeyboardKey key) {
+    switch (key.action) {
+      case KeyAction.character:
+        final shifted = isShiftActive.value || isCapsLock.value;
+        _insertCharacter(key.valueFor(shifted: shifted));
+      case KeyAction.backspace:
+        onBackspace();
+      case KeyAction.shift:
+        onShift();
+      case KeyAction.space:
+        onSpace();
+      case KeyAction.enter:
+        onEnter();
+      case KeyAction.modeSwitch:
+        onModeSwitch(key.modeTarget);
+      case KeyAction.dismiss:
+        onDismiss();
+      case KeyAction.nextLayout:
+        onNextLayout();
+    }
   }
 
   /// Whether the custom input control is currently installed.
@@ -128,10 +175,16 @@ class FlutterFloatingKeyboardController {
     }
   }
 
-  /// Handle a key press from the keyboard UI.
+  /// Types [key], uppercased while shift or caps lock is active.
+  ///
+  /// [onKeyPressed] is preferred: it respects a key's
+  /// [FloatingKeyboardKey.shiftedValue].
   void onKey(String key) {
-    final char = _resolveCase(key);
-    _inputControl.insertText(char);
+    _insertCharacter(_resolveCase(key));
+  }
+
+  void _insertCharacter(String text) {
+    _inputControl.insertText(text);
 
     // Auto-release shift after one character (unless caps lock)
     if (isShiftActive.value && !isCapsLock.value) {
@@ -245,6 +298,7 @@ class FlutterFloatingKeyboardController {
     currentInputType.dispose();
     currentInputAction.dispose();
     isObscureText.dispose();
+    layoutIndex.dispose();
     position.dispose();
   }
 

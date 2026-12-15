@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
 
+import 'keyboard_layout.dart';
 import 'keyboard_theme.dart';
 
 /// Configuration for the FlutterFloatingKeyboard widget appearance and behavior.
 @immutable
 class FlutterFloatingKeyboardConfig {
   const FlutterFloatingKeyboardConfig({
+    this.layouts = const [FloatingKeyboardLayout.english],
     this.theme,
     this.darkTheme,
     this.brightness,
@@ -28,6 +30,13 @@ class FlutterFloatingKeyboardConfig {
     this.maxKeyboardWidth = 700.0,
     this.constrainDragBounds = true,
   });
+
+  /// The keyboard layouts the user can type with.
+  ///
+  /// The first one is shown initially; an empty list falls back to
+  /// [FloatingKeyboardLayout.english]. With more than one, a 🌐 key cycles
+  /// through them and the space bar shows the current layout's name.
+  final List<FloatingKeyboardLayout> layouts;
 
   /// Visual theme used when the ambient brightness is light.
   ///
@@ -150,6 +159,7 @@ class FlutterFloatingKeyboardConfig {
 
   /// Create a copy with modified values.
   FlutterFloatingKeyboardConfig copyWith({
+    List<FloatingKeyboardLayout>? layouts,
     FlutterFloatingKeyboardTheme? theme,
     FlutterFloatingKeyboardTheme? darkTheme,
     Brightness? brightness,
@@ -173,6 +183,7 @@ class FlutterFloatingKeyboardConfig {
     bool? constrainDragBounds,
   }) {
     return FlutterFloatingKeyboardConfig(
+      layouts: layouts ?? this.layouts,
       theme: theme ?? this.theme,
       darkTheme: darkTheme ?? this.darkTheme,
       brightness: brightness ?? this.brightness,
