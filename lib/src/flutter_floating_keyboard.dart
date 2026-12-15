@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -211,67 +213,101 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
     final showPreview =
         config.showKeyPreview ?? MediaQuery.sizeOf(context).width < 600;
 
-    return TextFieldTapRegion(
-      child: FocusScope(
-        canRequestFocus: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final availableWidth = constraints.maxWidth.isFinite
-                ? constraints.maxWidth
-                : MediaQuery.sizeOf(context).width;
+    // The layout (and so the width) changes when a number, phone or PIN
+    // field is focused, or the user switches layouts.
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        controller.currentInputType,
+        controller.isObscureText,
+        controller.layoutIndex,
+      ]),
+      builder: (context, _) => TextFieldTapRegion(
+        child: FocusScope(
+          canRequestFocus: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final availableWidth = constraints.maxWidth.isFinite
+                  ? constraints.maxWidth
+                  : MediaQuery.sizeOf(context).width;
 
-            final keyboardWidth = config.computeKeyboardWidth(availableWidth);
+              final keyboardWidth = math.min(
+                config.computeKeyboardWidth(availableWidth),
+                controller.currentLayout.maxWidth ?? double.infinity,
+              );
+              _keepOnScreen(context, keyboardWidth);
 
-            return PhysicalModel(
-              elevation: config.elevation,
-              borderRadius: BorderRadius.circular(config.borderRadius),
-              color: theme.backgroundColor,
-              shadowColor: const Color(0xFF000000),
-              child: DefaultTextStyle(
-                // Replace (not merge) the ambient style so key labels never
-                // pick up an app's or WidgetsApp's fallback text style.
-                style: TextStyle(
-                  color: theme.keyTextColor,
-                  fontSize: 14,
-                  decoration: TextDecoration.none,
-                ),
-                child: Stack(
-                  key: _bodyStackKey,
-                  clipBehavior: Clip.none,
-                  children: [
-                    Container(
-                      width: keyboardWidth,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 6,
+              return PhysicalModel(
+                elevation: config.elevation,
+                borderRadius: BorderRadius.circular(config.borderRadius),
+                color: theme.backgroundColor,
+                shadowColor: const Color(0xFF000000),
+                child: DefaultTextStyle(
+                  // Replace (not merge) the ambient style so key labels never
+                  // pick up an app's or WidgetsApp's fallback text style.
+                  style: TextStyle(
+                    color: theme.keyTextColor,
+                    fontSize: 14,
+                    decoration: TextDecoration.none,
+                  ),
+                  child: Stack(
+                    key: _bodyStackKey,
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        width: keyboardWidth,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 6,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (config.showDragHandle)
+                              _buildDragHandle(context, keyboardWidth, theme),
+                            _buildKeyboardRows(theme, showPreview),
+                          ],
+                        ),
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (config.showDragHandle)
-                            _buildDragHandle(context, keyboardWidth, theme),
-                          _buildKeyboardRows(theme, showPreview),
-                        ],
+                      _KeyPreviewLayer(
+                        preview: _preview,
+                        theme: theme,
+                        config: config,
                       ),
-                    ),
-                    _KeyPreviewLayer(
-                      preview: _preview,
-                      theme: theme,
-                      config: config,
-                    ),
-                    _KeyAlternatesLayer(
-                      alternates: _alternates,
-                      theme: theme,
-                      config: config,
-                    ),
-                  ],
+                      _KeyAlternatesLayer(
+                        alternates: _alternates,
+                        theme: theme,
+                        config: config,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
+  }
+
+  /// Pulls the keyboard back on screen when it got wider (e.g. from a
+  /// number pad to the full layout) or the screen got smaller (rotation)
+  /// after it was dragged near an edge.
+  void _keepOnScreen(BuildContext context, double keyboardWidth) {
+    if (!config.constrainDragBounds) return;
+    final maxDx = math.max(
+      0.0,
+      (MediaQuery.sizeOf(context).width - keyboardWidth) / 2,
+    );
+    if (controller.position.value.dx.abs() <= maxDx) return;
+    // The position can't change while building; fix it after this frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final position = controller.position.value;
+      controller.position.value = Offset(
+        position.dx.clamp(-maxDx, maxDx),
+        position.dy,
+      );
+    });
   }
 
   Widget _buildDragHandle(
@@ -372,6 +408,22 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
 
   bool get _hasMultipleLayouts => config.layouts.length > 1;
 
+  /// Whether the focused field can take what [key] types: number fields
+  /// accept `.` and `-` only when declared with
+  /// `TextInputType.numberWithOptions(decimal: true / signed: true)`.
+  bool _isUsable(FloatingKeyboardKey key) {
+    final type = controller.currentInputType.value;
+    if (type == null || type.index != TextInputType.number.index) return true;
+    switch (key.action) {
+      case KeyAction.decimalSeparator:
+        return type.decimal ?? false;
+      case KeyAction.minusSign:
+        return type.signed ?? false;
+      default:
+        return true;
+    }
+  }
+
   List<List<FloatingKeyboardKey>> _rowsFor(
     KeyboardMode mode,
     TextInputType? inputType,
@@ -424,6 +476,14 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
     bool showPreview,
   ) {
     final label = key.labelFor(shifted: isUppercase);
+
+    if (!_isUsable(key)) {
+      // Keep the grid: an unusable pad key leaves an empty cell.
+      return Expanded(
+        flex: key.flex,
+        child: SizedBox(height: config.keyHeight),
+      );
+    }
 
     switch (key.action) {
       case KeyAction.character:
@@ -502,6 +562,16 @@ class _KeyboardBodyState extends State<_KeyboardBody> {
           theme: theme,
           semanticLabel: config.labels.dismissSemantics,
           onPressed: controller.onDismiss,
+        );
+
+      case KeyAction.decimalSeparator:
+      case KeyAction.minusSign:
+        return KeyboardKeyWidget(
+          label: label,
+          flex: key.flex,
+          config: config,
+          theme: theme,
+          onPressed: () => controller.onKeyPressed(key),
         );
 
       case KeyAction.nextLayout:

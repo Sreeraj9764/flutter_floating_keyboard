@@ -220,7 +220,9 @@ void main() {
     expect(url.text, '/.com');
   });
 
-  testWidgets('decimal number fields open in numbers mode', (tester) async {
+  testWidgets('without a number pad, number fields open in numbers mode', (
+    tester,
+  ) async {
     final controller = await pumpKeyboardApp(
       tester,
       fields: [
@@ -228,10 +230,13 @@ void main() {
           keyboardType: TextInputType.numberWithOptions(decimal: true),
         ),
       ],
+      overlayConfig: const FlutterFloatingKeyboardConfig(numberPad: null),
     );
     await focusField(tester, find.byType(TextField));
+    expect(controller.activePad, isNull);
     expect(controller.keyboardMode.value, KeyboardMode.numbers);
     expect(keyFinder('1'), findsOneWidget);
+    expect(keyFinder('#+='), findsOneWidget);
   });
 
   testWidgets('overlay config is shared with the controller', (tester) async {
@@ -241,6 +246,7 @@ void main() {
       overlayConfig: const FlutterFloatingKeyboardConfig(
         enableNumberMode: false,
         enableSymbolMode: false,
+        numberPad: null,
       ),
     );
     expect(controller.config.enableNumberMode, isFalse);
@@ -475,52 +481,58 @@ void layoutTests() {
     expect(controller.currentLayout, same(FloatingKeyboardLayout.english));
   });
 
-  testWidgets('README PIN pad layout works for number fields', (
+  testWidgets('README calculator pad replaces the number pad', (
     tester,
   ) async {
-    const pinRows = [
-      [
-        FloatingKeyboardKey.character('1'),
-        FloatingKeyboardKey.character('2'),
-        FloatingKeyboardKey.character('3'),
+    const calculatorPad = FloatingKeyboardLayout(
+      name: 'Calculator',
+      maxWidth: 320,
+      letters: [
+        [
+          FloatingKeyboardKey.character('7'),
+          FloatingKeyboardKey.character('8'),
+          FloatingKeyboardKey.character('9'),
+          FloatingKeyboardKey.backspace(flex: 1),
+        ],
+        [
+          FloatingKeyboardKey.character('4'),
+          FloatingKeyboardKey.character('5'),
+          FloatingKeyboardKey.character('6'),
+          FloatingKeyboardKey.character('%'),
+        ],
+        [
+          FloatingKeyboardKey.character('1'),
+          FloatingKeyboardKey.character('2'),
+          FloatingKeyboardKey.character('3'),
+          FloatingKeyboardKey.enter(flex: 1),
+        ],
+        [
+          FloatingKeyboardKey.character('0', flex: 2),
+          FloatingKeyboardKey.decimalSeparator(),
+          FloatingKeyboardKey.dismiss(flex: 1),
+        ],
       ],
-      [
-        FloatingKeyboardKey.character('4'),
-        FloatingKeyboardKey.character('5'),
-        FloatingKeyboardKey.character('6'),
-      ],
-      [
-        FloatingKeyboardKey.character('7'),
-        FloatingKeyboardKey.character('8'),
-        FloatingKeyboardKey.character('9'),
-      ],
-      [
-        FloatingKeyboardKey.backspace(flex: 1),
-        FloatingKeyboardKey.character('0'),
-        FloatingKeyboardKey.enter(flex: 1),
-      ],
-    ];
-    const pinPad = FloatingKeyboardLayout(
-      name: 'PIN',
-      letters: pinRows,
-      numbers: pinRows,
     );
     final text = TextEditingController();
-    await pumpKeyboardApp(
+    final controller = await pumpKeyboardApp(
       tester,
       fields: [
-        TextField(controller: text, keyboardType: TextInputType.number),
+        TextField(
+          controller: text,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        ),
       ],
-      overlayConfig: const FlutterFloatingKeyboardConfig(layouts: [pinPad]),
+      overlayConfig: const FlutterFloatingKeyboardConfig(
+        numberPad: calculatorPad,
+      ),
     );
     await focusField(tester, find.byType(TextField));
 
-    expect(keyFinder('q'), findsNothing);
-    await tapKey(tester, '1');
-    await tapKey(tester, '0');
-    await tapKey(tester, '9');
-    await tapKey(tester, '⌫');
-    expect(text.text, '10');
+    expect(controller.currentLayout, same(calculatorPad));
+    for (final key in ['1', '0', '.', '5', '%', '9', '⌫']) {
+      await tapKey(tester, key);
+    }
+    expect(text.text, '10.5%');
   });
 
   test('config changes keep the layout index valid', () {

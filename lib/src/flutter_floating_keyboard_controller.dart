@@ -1,3 +1,5 @@
+import 'dart:math' show Random;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_floating_keyboard/src/flutter_floating_keyboard_input_control.dart';
@@ -22,8 +24,21 @@ import 'keyboard_layout.dart';
 /// controller.uninstall(); // Restores system keyboard
 /// ```
 class FlutterFloatingKeyboardController {
-  FlutterFloatingKeyboardController({FlutterFloatingKeyboardConfig? config})
-      : _config = config ?? const FlutterFloatingKeyboardConfig();
+  /// Creates a controller.
+  ///
+  /// [random] is used to shuffle the PIN pad when
+  /// [FlutterFloatingKeyboardConfig.shufflePinPad] is on; it defaults to a
+  /// cryptographically secure generator.
+  FlutterFloatingKeyboardController({
+    FlutterFloatingKeyboardConfig? config,
+    Random? random,
+  })  : _config = config ?? const FlutterFloatingKeyboardConfig(),
+        _random = random;
+
+  final Random? _random;
+
+  /// The shuffled PIN pad for the current field, made on first use.
+  FloatingKeyboardLayout? _shuffledPinPad;
 
   static FlutterFloatingKeyboardController? _activeInstance;
 
@@ -32,6 +47,7 @@ class FlutterFloatingKeyboardController {
   late final FlutterFloatingKeyboardInputControl _inputControl =
       FlutterFloatingKeyboardInputControl(
     onShow: _handleShow,
+    onAttach: _handleAttach,
     onHide: _handleHide,
     onConfigChanged: _handleConfigChanged,
     onEditingStateChanged: _handleEditingStateChanged,
@@ -98,7 +114,27 @@ class FlutterFloatingKeyboardController {
       : _config.layouts;
 
   /// The layout currently shown.
-  FloatingKeyboardLayout get currentLayout => _layouts[layoutIndex.value];
+  ///
+  /// This is a number, phone or PIN pad while such a field is focused (see
+  /// [activePad]), and otherwise the selected layout.
+  FloatingKeyboardLayout get currentLayout =>
+      activePad ?? _layouts[layoutIndex.value];
+
+  /// The pad for the focused field's type, or null for other fields.
+  FloatingKeyboardLayout? get activePad {
+    final typeIndex = currentInputType.value?.index;
+    if (typeIndex == TextInputType.phone.index) return _config.phonePad;
+    if (typeIndex != TextInputType.number.index) return null;
+    if (isObscureText.value) {
+      final pin = _config.pinPad;
+      if (pin != null) {
+        if (!_config.shufflePinPad) return pin;
+        return _shuffledPinPad ??=
+            pin.shuffledDigits(_random ?? Random.secure());
+      }
+    }
+    return _config.numberPad;
+  }
 
   /// Shows the layout at [index] in [FlutterFloatingKeyboardConfig.layouts].
   void selectLayout(int index) {
@@ -134,6 +170,9 @@ class FlutterFloatingKeyboardController {
         onDismiss();
       case KeyAction.nextLayout:
         onNextLayout();
+      case KeyAction.decimalSeparator:
+      case KeyAction.minusSign:
+        _insertCharacter(key.value);
     }
   }
 
@@ -304,6 +343,11 @@ class FlutterFloatingKeyboardController {
 
   // --- Private handlers ---
 
+  void _handleAttach() {
+    // A new field gets a new PIN pad order.
+    _shuffledPinPad = null;
+  }
+
   void _handleShow() {
     visible.value = true;
   }
@@ -325,7 +369,10 @@ class FlutterFloatingKeyboardController {
     // also compares the signed/decimal flags, so compare the index to match
     // TextInputType.numberWithOptions(...) as well.
     final typeIndex = config.inputType.index;
-    if (typeIndex == TextInputType.number.index ||
+    if (activePad != null) {
+      // Pads are shown in letters mode.
+      keyboardMode.value = KeyboardMode.letters;
+    } else if (typeIndex == TextInputType.number.index ||
         typeIndex == TextInputType.phone.index) {
       keyboardMode.value = _resolveModeTarget(KeyboardMode.numbers);
     } else if (keyboardMode.value != KeyboardMode.letters) {
