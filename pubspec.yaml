@@ -1,6 +1,6 @@
 name: flutter_floating_keyboard
 description: A draggable, floating on-screen virtual keyboard that replaces the system keyboard for every TextField, with no widget changes. Built for tablets, kiosks, POS and desktop.
-version: 0.3.0
+version: 0.4.0
 homepage: https://github.com/Sreeraj9764/flutter_floating_keyboard
 repository: https://github.com/Sreeraj9764/flutter_floating_keyboard
 issue_tracker: https://github.com/Sreeraj9764/flutter_floating_keyboard/issues
@@ -13,14 +13,14 @@ topics:
   - kiosk
 
 screenshots:
-  - description: 'Floating keyboard on iPad'
-    path: screenshots/ipad-keyboad-center.png
-  - description: 'Floating keyboard on iPhone'
-    path: screenshots/iphone-keyboard-center.png
-  - description: 'Dark theme custom config'
-    path: screenshots/iphone-dakmode.png
-  - description: 'Landscape mode'
-    path: screenshots/iphone-lanscape.png
+  - description: 'A floating keyboard for every TextField, draggable over your app'
+    path: screenshots/01-hero.png
+  - description: 'Three theme presets: Refined, Refined Dark and Midnight'
+    path: screenshots/02-themes.png
+  - description: '13 built-in languages, with hold-for-accents and InScript shift hints'
+    path: screenshots/03-languages.png
+  - description: 'Number, phone and shuffled PIN pads chosen by field type'
+    path: screenshots/04-pads.png
 
 environment:
   sdk: '>=3.6.0 <4.0.0'

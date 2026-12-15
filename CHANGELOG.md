@@ -1,3 +1,14 @@
+## 0.4.0
+
+> Note: This release has breaking changes.
+
+ - **FEAT**: add number, phone and PIN pads chosen by field type. ([f79992b4](https://github.com/Sreeraj9764/flutter_floating_keyboard/commit/f79992b49a894a1282c62ff81cf89b49917ef259))
+ - **FEAT**: add 12 localized layouts, hold-for-alternates and translatable labels. ([89f6e60d](https://github.com/Sreeraj9764/flutter_floating_keyboard/commit/89f6e60d4209097bbe757be8715619fa17a1e90b))
+ - **FEAT**: add a public layout API with multiple layouts. ([af067386](https://github.com/Sreeraj9764/flutter_floating_keyboard/commit/af067386c837e0d24aa7ad8601fde0c9b8f64e41))
+ - **DOCS**(example): replace the example apps with a single playground. ([04eb9530](https://github.com/Sreeraj9764/flutter_floating_keyboard/commit/04eb95301c34ae63e397e47eb0f518955286adaa))
+ - **BREAKING** **FEAT**: add Refined, Refined Dark and Midnight theme presets. ([10dfdb03](https://github.com/Sreeraj9764/flutter_floating_keyboard/commit/10dfdb03828d653e08d579871dcd2eb350eebc29))
+ - **BREAKING** **FEAT**: fix input bugs and follow each field's input settings. ([ec2009ac](https://github.com/Sreeraj9764/flutter_floating_keyboard/commit/ec2009acf1400d40e4f1dd13a3eb6fbcb0e145fb))
+
 ## 0.3.0
 
 > Note: This release has breaking changes.

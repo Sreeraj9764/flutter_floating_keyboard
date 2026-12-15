@@ -21,9 +21,11 @@ Most on-screen keyboard packages give you their own keyboard widget and make you
 
 ## Screenshots
 
-| iPad | iPhone | Dark Theme | Landscape |
-|------|--------|------------|-----------|
-| ![iPad](https://raw.githubusercontent.com/Sreeraj9764/flutter_floating_keyboard/main/screenshots/ipad-keyboad-center.png) | ![iPhone](https://raw.githubusercontent.com/Sreeraj9764/flutter_floating_keyboard/main/screenshots/iphone-keyboard-center.png) | ![Dark](https://raw.githubusercontent.com/Sreeraj9764/flutter_floating_keyboard/main/screenshots/iphone-dakmode.png) | ![Landscape](https://raw.githubusercontent.com/Sreeraj9764/flutter_floating_keyboard/main/screenshots/iphone-lanscape.png) |
+![A floating keyboard for every TextField: drag it anywhere over your app](https://raw.githubusercontent.com/Sreeraj9764/flutter_floating_keyboard/main/screenshots/01-hero.png)
+
+| Three theme presets | 13 languages | Number, phone and PIN pads |
+|---|---|---|
+| ![Refined, Refined Dark and Midnight keyboards](https://raw.githubusercontent.com/Sreeraj9764/flutter_floating_keyboard/main/screenshots/02-themes.png) | ![French, Hindi, Arabic and Malayalam keyboards with an accent popup](https://raw.githubusercontent.com/Sreeraj9764/flutter_floating_keyboard/main/screenshots/03-languages.png) | ![Number, phone and shuffled PIN pads](https://raw.githubusercontent.com/Sreeraj9764/flutter_floating_keyboard/main/screenshots/04-pads.png) |
 
 ## Features
 
